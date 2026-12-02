@@ -1,0 +1,12 @@
+# secrets — never commit
+.env
+.env.*
+!.env.example
+supabase/.env
+supabase/functions/.env
+**/.temp/
+node_modules/
+# local tool state (keep only the shared preview config)
+.claude/*
+!.claude/launch.json
+supabase/.branches/

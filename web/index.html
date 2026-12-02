@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Second Brain</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Sign-in -->
+  <main id="login-view" class="login" hidden>
+    <form id="login-form" class="card login-card" autocomplete="on">
+      <h1>Second Brain</h1>
+      <p class="muted">Sign in with your Supabase account.</p>
+      <label>Email <input id="login-email" type="email" autocomplete="username" required /></label>
+      <label>Password <input id="login-password" type="password" autocomplete="current-password" required /></label>
+      <button type="submit" class="primary">Sign in</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </main>
+
+  <!-- App -->
+  <div id="app-view" class="app" hidden>
+    <header class="topbar">
+      <div class="brand">🧠 Second Brain</div>
+      <nav id="tabs" class="tabs" role="tablist">
+        <button data-tab="dashboard" class="active">Dashboard</button>
+        <button data-tab="search">Search</button>
+        <button data-tab="ask">Ask</button>
+        <button data-tab="clients">Clients</button>
+        <button data-tab="library">Library</button>
+        <button data-tab="capture">Capture</button>
+      </nav>
+      <div class="account"><span id="user-email" class="muted"></span><button id="sign-out" class="ghost">Sign out</button></div>
+    </header>
+
+    <main class="content">
+      <!-- Dashboard -->
+      <section id="tab-dashboard" class="tab">
+        <div id="stats" class="stats"></div>
+        <div class="grid two">
+          <div class="card">
+            <div class="card-head"><h2>Open action items</h2></div>
+            <div id="action-items" class="list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Recent notes</h2><span class="muted small">last 30 days</span></div>
+            <div id="recent-notes" class="list"></div>
+          </div>
+        </div>
+        <div class="grid two">
+          <div class="card">
+            <div class="card-head"><h2>Needs attention</h2><span class="muted small">weekly fix-list</span></div>
+            <div id="attention" class="list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Digests</h2><button id="run-weekly" class="ghost small-btn">Run weekly review</button></div>
+            <div id="digests" class="list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Search -->
+      <section id="tab-search" class="tab" hidden>
+        <form id="search-form" class="card searchbar">
+          <input id="search-q" type="search" placeholder="Search by meaning or keywords, e.g. “how do I prove which content brings revenue”" required minlength="2" />
+          <select id="search-client"><option value="">All clients</option></select>
+          <input id="search-from" type="date" title="From date" />
+          <input id="search-to" type="date" title="To date" />
+          <button class="primary">Search</button>
+        </form>
+        <div id="search-results" class="list"></div>
+      </section>
+
+      <!-- Ask -->
+      <section id="tab-ask" class="tab" hidden>
+        <form id="ask-form" class="card">
+          <label>Ask your Second Brain<textarea id="ask-q" rows="3" placeholder="What did we agree with Northwind about pricing?" required minlength="3"></textarea></label>
+          <div class="row"><select id="ask-client"><option value="">All clients</option></select><button class="primary">Ask</button></div>
+          <p class="muted small">Answers come only from your notes and cite each source. If nothing supports an answer you'll see “Not found in the Second Brain.”</p>
+        </form>
+        <div id="ask-result"></div>
+      </section>
+
+      <!-- Clients -->
+      <section id="tab-clients" class="tab" hidden>
+        <div class="grid sidebar">
+          <div class="card"><div class="card-head"><h2>Clients</h2></div><div id="client-list" class="list"></div></div>
+          <div id="client-detail" class="card"><p class="muted">Select a client.</p></div>
+        </div>
+      </section>
+
+      <!-- Library -->
+      <section id="tab-library" class="tab" hidden>
+        <div class="grid two">
+          <div class="card"><div class="card-head"><h2>Frameworks</h2></div><div id="frameworks" class="list"></div></div>
+          <div class="card"><div class="card-head"><h2>Offers</h2></div><div id="offers" class="list"></div></div>
+        </div>
+      </section>
+
+      <!-- Capture -->
+      <section id="tab-capture" class="tab" hidden>
+        <form id="capture-form" class="card capture">
+          <h2>Capture a note</h2>
+          <div class="row">
+            <label>Type
+              <select id="cap-type">
+                <option value="call">Call</option><option value="meeting_note">Meeting note</option>
+                <option value="framework">Framework</option><option value="offer">Offer</option>
+                <option value="doc">Doc</option><option value="other">Other</option>
+              </select>
+            </label>
+            <label>Date <input id="cap-date" type="date" /></label>
+            <label class="grow">Client (name) <input id="cap-client" list="client-names" placeholder="optional" /></label>
+          </div>
+          <label>Title <input id="cap-title" placeholder="optional, defaults to first line" /></label>
+          <label>Link <input id="cap-url" type="url" placeholder="https://… (recording, doc), optional" /></label>
+          <label>Content <textarea id="cap-content" rows="12" required placeholder="Paste the transcript or notes. Secrets (API keys, passwords) are redacted automatically before anything is stored."></textarea></label>
+          <datalist id="client-names"></datalist>
+          <div class="row"><button class="primary">Save to Second Brain</button><span id="cap-status" class="muted"></span></div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- Note drawer -->
+  <aside id="drawer" class="drawer" hidden aria-modal="true" role="dialog">
+    <div class="drawer-panel">
+      <button id="drawer-close" class="ghost close" aria-label="Close">✕</button>
+      <div id="drawer-body"></div>
+    </div>
+  </aside>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

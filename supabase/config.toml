@@ -1,0 +1,29 @@
+# Supabase CLI config for deploying the Edge Functions from this repo:
+#   npx supabase functions deploy --project-ref plrxsnpwngduclxmnblz --use-api
+# Every function does its own auth (shared secret, Vault internal secret, or the owner's session),
+# so gateway JWT verification is off for all of them.
+project_id = "plrxsnpwngduclxmnblz"
+
+[functions.ingest]
+verify_jwt = false
+
+[functions.auto-tag]
+verify_jwt = false
+
+[functions.nightly-update]
+verify_jwt = false
+
+[functions.embed-worker]
+verify_jwt = false
+
+[functions.search]
+verify_jwt = false
+
+[functions.ask]
+verify_jwt = false
+
+[functions.pre-call-brief]
+verify_jwt = false
+
+[functions.weekly-review]
+verify_jwt = false
