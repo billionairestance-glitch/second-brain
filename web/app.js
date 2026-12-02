@@ -112,7 +112,7 @@ function showApp(session) {
 
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const btn = e.submitter;
+  const btn = e.submitter ?? e.target.querySelector("button[type=submit], button:not([type])");
   btn.disabled = true;
   $("#login-error").textContent = "";
   const { data, error } = await sb.auth.signInWithPassword({
@@ -418,7 +418,7 @@ $("#search-form").addEventListener("submit", async (e) => {
 $("#ask-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const out = $("#ask-result");
-  const btn = e.submitter;
+  const btn = e.submitter ?? e.target.querySelector("button[type=submit], button:not([type])");
   btn.disabled = true;
   fill(out, h("div", { class: "card" }, h("div", { class: "spinner" }, "Thinking… (searching your notes, then asking Claude)")));
   const body = { question: $("#ask-q").value.trim() };
@@ -578,7 +578,7 @@ async function loadLibrary() {
 // ---------- capture ----------
 $("#capture-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const btn = e.submitter;
+  const btn = e.submitter ?? e.target.querySelector("button[type=submit], button:not([type])");
   const status = $("#cap-status");
   btn.disabled = true;
   status.textContent = "Saving…";
