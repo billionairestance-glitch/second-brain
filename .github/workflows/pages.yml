@@ -1,10 +1,11 @@
-# Publishes the static web app in web/ to GitHub Pages on every push to main.
+# Publishes the HUD (Next.js static export in hud/) to GitHub Pages on every push to main.
+# The classic no-build app in web/ is copied to /classic/ by hud/scripts/postbuild.mjs (same origin = shared sign-in).
 name: Deploy web app to GitHub Pages
 
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/pages.yml"]
+    paths: ["web/**", "hud/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -22,11 +23,28 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: hud
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: hud/package-lock.json
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build:pages
+        env:
+          # "/second-brain" for a project site; empty for a custom domain / user site
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          NEXT_TELEMETRY_DISABLED: "1"
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: hud/out
       - id: deployment
         uses: actions/deploy-pages@v4

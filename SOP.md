@@ -12,8 +12,10 @@ searched by meaning. Every AI answer links back to the note it came from.
 
 ## The easy way: the web app
 
-Open the Second Brain web app (GitHub Pages URL in README.md, or `python -m http.server 5173 --directory web`
-locally) and sign in. Everything below can be done there: **Calls & notes → Record a note** (step 1), **Dashboard** (digests,
+Open the Second Brain site (GitHub Pages URL in README.md) and sign in. The site root is the **HUD**: Command Deck
+(status, priority queue, Ask, live event stream) and **Holo Core** (knowledge map). Its CALLS / CLIENTS / OFFERS links open
+the **classic app** at `/classic/` (same sign-in; locally `python -m http.server 5173 --directory web`).
+Everything below can be done in the classic app: **Calls & notes → Record a note** (step 1), **Dashboard** (digests,
 open action items, fix-list: steps 2–4), **Clients → Pre-call brief** (step 5), plus **Search** and **Ask**.
 The curl examples below are for automation and other tools.
 

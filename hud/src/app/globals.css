@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@import "../styles/hud.css";
+
+@theme inline {
+  --color-bg: #02060c;
+  --color-panel: rgba(5, 16, 28, 0.72);
+  --color-line: rgba(63, 216, 255, 0.22);
+  --color-cyan: #3fd8ff;
+  --color-ice: #bff4ff;
+  --color-ice-2: #e6fbff;
+  --color-text: #cff6ff;
+  --color-muted: #5fa9c0;
+  --color-dim: #4e8fa6;
+  --color-ok: #3fd8ff;
+  --color-warn: #ffc857;
+  --color-err: #ff5c7a;
+  --font-display: var(--font-orbitron);
+  --font-ui: var(--font-rajdhani);
+  --font-mono: var(--font-share-tech-mono);
+}

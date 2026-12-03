@@ -25,10 +25,30 @@ source note. Day-to-day usage is in **[SOP.md](SOP.md)**.
 Test data (all fake) is in the database: client *Northwind Advisory*, *Offer Ladder* framework,
 *Growth Sprint* offer, two Northwind call transcripts.
 
-## Web app (`web/`)
+## HUD (`hud/`): the site root
 
-A static, no-build web interface published to GitHub Pages by `.github/workflows/pages.yml`
-on every push to `main` that touches `web/`. Sign in with your Supabase account (email + password).
+A Next.js (App Router, static export) + TypeScript + Tailwind + `motion` front end, published to
+GitHub Pages at the site root. The classic app below is copied to `/classic/` on the same origin,
+so one sign-in covers both (the HUD's CALLS / CLIENTS / OFFERS links deep-link into it with `#calls`, `#clients`, `#library`).
+
+| Page | What it shows (all live from Supabase, owner-only via RLS) |
+|---|---|
+| `/` Command Deck | Subsystems (status from the latest `ingest_log` event per pipeline), memory density (chunks per note), reactor orb with one particle per chunk, Ask (Enter) with cited answers, and the 503 "AI CORE OFFLINE" fallback with sources and "Search instead". Also gauges (embedded / summarized / topic-tagged), the priority queue (tasks plus your action items, toggles persist), the live event stream (Realtime) and a 30-day capture timeline |
+| `/core/` Holo Core | Radial knowledge map with 6 sectors (calls, people, clients, offers + frameworks, actions, system) built from real rows. Click a hub for FOCUS view. Node analysis with ANALYZE (scoped `ask`) and OPEN. Keys: Tab / Enter / Esc / ← → |
+| `/logs/` | Last 300 `ingest_log` rows, filter by level |
+| `/login/` | Email + password sign-in (same Supabase account) |
+
+- Data layer: `hud/src/lib/brain/` (`snapshot.ts` loads everything in one parallel round; `hooks.ts`, `graph.ts` derive views; `BrainProvider.tsx` holds the Realtime channel on `ingest_log` INSERTs and `tasks` changes).
+- Only the publishable key is in the code (`hud/src/lib/supabase.ts`); never add a secret or service-role key.
+- Machine-secret functions (`auto-tag`, `embed-worker`, `nightly-update`) are never called from the browser.
+- Every animation has a `prefers-reduced-motion` fallback; canvases use one rAF loop, pause when the tab is hidden, DPR ≤ 2.
+- Local: `cd hud && npm ci && npm run dev` (http://localhost:3000). Same-origin test with the classic app:
+  `npm run build:pages` then serve `hud/out` (e.g. `python -m http.server 5173 --directory hud/out`).
+- Checks: `npm run typecheck`, `npm run lint`. Types: `hud/src/lib/database.types.ts` (copy of `supabase/types/`).
+
+## Classic web app (`web/`, served at `/classic/`)
+
+A static, no-build web interface. Sign in with your Supabase account (email + password).
 
 | Tab | What it does |
 |---|---|
@@ -51,7 +71,7 @@ The Dashboard counts only **your** open action items; items owned by other peopl
 - Database: add a migration under `supabase/migrations/` (applied via the Supabase MCP or `supabase db push`).
 - Edge Functions (all at once, from the repo):
   `npx supabase functions deploy --project-ref plrxsnpwngduclxmnblz --use-api` (after `npx supabase login`).
-- Web app: push to `main`; GitHub Actions publishes `web/` to Pages.
+- Web app: push to `main`; GitHub Actions builds `hud/` (typecheck, lint, static export) and publishes it with `web/` at `/classic/`.
 
 ## Tables (`public`, all with RLS, `owner_id`, timestamps)
 
@@ -199,6 +219,8 @@ supabase/functions/_shared/  scanner, chunker, embeddings, tags, auto-tag, Claud
                              fallback summary, weekly review
 supabase/functions/_tests/   local unit tests (node <file>): scanner_chunker, fathom, summary
 supabase/types/              generated TypeScript types
+hud/                         HUD front end (Next.js static export): src/app pages, src/components/{hud,deck,core}, src/lib/brain
+web/                         classic no-build app (published at /classic/)
 ```
 
 ## Fix log (2026-12-03)
@@ -231,3 +253,9 @@ supabase/types/              generated TypeScript types
 - **Library:** description + AI summary on every framework/offer ("pending" while Claude has no credits; `ai_summary_skipped` in `ingest_log`).
 - **Ask:** no client filter; more space above the button.
 - Migration `20261205000100_library_ai_summary_and_call_notes`.
+
+## Feature log (2026-12-06): HUD front end
+
+- New `hud/` app (Command Deck, Holo Core map, Logs) replaces the site root; classic app moves to `/classic/` (deep links by hash).
+- Migration `20261206000100_realtime_ingest_log_tasks`: adds `ingest_log` and `tasks` to the `supabase_realtime` publication (RLS still applies).
+- Pages workflow now builds the HUD (`npm ci`, typecheck, lint, `build:pages`).

@@ -132,7 +132,10 @@ function showApp(session) {
   $("#login-view").hidden = true;
   $("#app-view").hidden = false;
   $("#user-email").textContent = session.user.email ?? "";
-  Promise.all([loadClients(), loadProjects()]).then(() => showTab("dashboard")).catch((e) => toast(e.message));
+  // Deep link from the HUD: #calls, #clients, #library, #tasks (or #calls:upcoming)
+  const [hashTab, hashSub] = location.hash.slice(1).split(":");
+  const startTab = loaders[hashTab] ? hashTab : "dashboard";
+  Promise.all([loadClients(), loadProjects()]).then(() => showTab(startTab, hashSub)).catch((e) => toast(e.message));
 }
 
 $("#login-form").addEventListener("submit", async (e) => {
