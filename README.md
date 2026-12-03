@@ -67,6 +67,10 @@ The Dashboard counts only **your** open action items; items owned by other peopl
 | `framework_offers`, `client_frameworks` | links (usage counts) |
 | `ingest_log` | audit: ingested, duplicate_skipped, secret_redacted(_db), errors, job runs. Never secret values |
 | `digests` | daily (nightly job) and weekly (weekly-review) summaries; count only your open items, others separately |
+| `tasks` | my to-dos (board / calendar / list): manual ones + one per action item that is mine (synced by a trigger on `calls`); status todo/in_progress/done, due_date, client, project |
+| `projects` | per-client projects (active/paused/done, dates); tasks can belong to one |
+| `scheduled_calls` | upcoming calls you enter; auto-marked done + linked when a recording for the same client arrives within ±3 h |
+| `attention_dismissals` | "Needs attention → ✓ Done": hides a reason until the note's content changes |
 | `owner_aliases` | names that mean "me" as an action-item owner (`me`, `Billionaire Stance`, `Consultant (me)`); add rows for other spellings |
 
 **Views** (security invoker): `v_recent_notes`, `v_client_timeline`, `v_open_action_items` (with
@@ -74,7 +78,7 @@ The Dashboard counts only **your** open action items; items owned by other peopl
 that call, or no owner), `v_frameworks_library`, `v_untagged_or_stale`.
 
 **RPCs:** `hybrid_search`, `match_chunks`, `client_brief_data`, `weekly_review_data`,
-`notes_needing_work`, `set_action_item_done`, `try_date`, `action_owner_scope`, `upsert_daily_digest`
+`notes_needing_work`, `set_action_item_done`, `set_task_status` (also ticks the source action item), `dismiss_attention`, `is_owner_attendee` (service role; ingest skips Fathom meetings you weren't in, logged `skipped_not_attendee`), `try_date`, `action_owner_scope`, `upsert_daily_digest`
 (service role), `internal_secret_digest` (service role).
 
 ## Edge Functions
@@ -206,3 +210,14 @@ supabase/types/              generated TypeScript types
 | 4 notes with NULL summary | Ingest only took Fathom's summary; everything else waited for Claude | Summaries written for the 4 (`…0300`); ingest + nightly now always set a first-sentences fallback that auto-tag later replaces |
 | Empty attendees / action items / decisions on the 2026-11-18 and 2026-11-27 Northwind calls | Seed calls had no Fathom metadata; extraction was left to Claude | Re-extracted from `raw_content` with auto-tag's rules (`…0400`); the discovery call has no decisions |
 | Open-to-do count inflated by other people's items | Views and digests counted every open item | `owner_scope` / `is_mine`, `owner_aliases`, digests count only mine (`…0500`, `…0600`) |
+
+## Feature log (2026-12-04)
+
+- **Menu:** Dashboard, Calls, Tasks, Notes, Clients, Library, Ask; search is a header bar on every page (results open the note).
+- **Calls:** upcoming (schedule / edit / cancel, pre-call brief), recorded calls with attendees + recording, other call notes, and *Record a note* (replaces Capture; still goes through `ingest`).
+- **Tasks:** board (drag between columns), month calendar (undated tasks hidden; drag to re-date, double-click a day to add), list; edit panel with client + project.
+- **Notes:** all notes with client / type / tag / date filters; *Needs attention* (✓ Done) and *Digests* (expandable) sub-views.
+- **Dashboard:** open tasks, overdue, needs attention, calls this week; projects (if any), board/calendar toggle, calls next 14 days, notes last 14 days, attention, digests; each with *View all*.
+- **Library:** add / edit frameworks and offers through `ingest` (`library` payload; edits re-ingest the same `external_id`), linked offers multiselect.
+- **Clients:** one *Pre-call brief* button + *Include AI summary* checkbox; without Claude credits it shows the data and a note. Projects per client.
+- Migrations `20261204000100`–`0300`.

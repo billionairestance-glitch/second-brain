@@ -23,6 +23,16 @@ export interface IngestPayload {
   url?: string | null;
   client?: string | { name: string; company?: string | null } | null; // client uuid, or name
   occurred_at?: string | null; // ISO timestamp
+  /** Optional structured fields for type framework / offer (strings are secret-scanned like the content). */
+  library?: {
+    name?: string | null;
+    description?: string | null;
+    use_when?: string | null; // framework
+    body?: string | null; // framework
+    price_range?: string | null; // offer
+    ideal_client?: string | null; // offer
+    deliverables?: string[] | null; // offer
+  } | null;
   /** Optional structured call data from the source (e.g. Fathom). Stored right away; auto-tag refines it later. */
   call_meta?: {
     summary?: string | null;

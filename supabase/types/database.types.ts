@@ -14,6 +14,66 @@ export type Database = {
   }
   public: {
     Tables: {
+      attention_dismissals: {
+        Row: {
+          created_at: string
+          dismissed_at: string
+          id: string
+          note_id: string
+          owner_id: string
+          reason: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dismissed_at?: string
+          id?: string
+          note_id: string
+          owner_id?: string
+          reason: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          dismissed_at?: string
+          id?: string
+          note_id?: string
+          owner_id?: string
+          reason?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attention_dismissals_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "notes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attention_dismissals_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "v_open_action_items"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "attention_dismissals_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "v_recent_notes"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "attention_dismissals_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "v_untagged_or_stale"
+            referencedColumns: ["note_id"]
+          },
+        ]
+      }
       calls: {
         Row: {
           action_items: NonNullable<Json>
@@ -673,6 +733,122 @@ export type Database = {
         }
         Relationships: []
       }
+      projects: {
+        Row: {
+          client_id: string | null
+          created_at: string
+          description: string | null
+          end_date: string | null
+          id: string
+          name: string
+          owner_id: string
+          start_date: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id?: string | null
+          created_at?: string
+          description?: string | null
+          end_date?: string | null
+          id?: string
+          name: string
+          owner_id?: string
+          start_date?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          client_id?: string | null
+          created_at?: string
+          description?: string | null
+          end_date?: string | null
+          id?: string
+          name?: string
+          owner_id?: string
+          start_date?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "projects_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scheduled_calls: {
+        Row: {
+          agenda: string | null
+          call_id: string | null
+          client_id: string | null
+          created_at: string
+          duration_min: number
+          id: string
+          meeting_url: string | null
+          owner_id: string
+          starts_at: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agenda?: string | null
+          call_id?: string | null
+          client_id?: string | null
+          created_at?: string
+          duration_min?: number
+          id?: string
+          meeting_url?: string | null
+          owner_id?: string
+          starts_at: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          agenda?: string | null
+          call_id?: string | null
+          client_id?: string | null
+          created_at?: string
+          duration_min?: number
+          id?: string
+          meeting_url?: string | null
+          owner_id?: string
+          starts_at?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scheduled_calls_call_id_fkey"
+            columns: ["call_id"]
+            isOneToOne: false
+            referencedRelation: "calls"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scheduled_calls_call_id_fkey"
+            columns: ["call_id"]
+            isOneToOne: false
+            referencedRelation: "v_open_action_items"
+            referencedColumns: ["call_id"]
+          },
+          {
+            foreignKeyName: "scheduled_calls_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sources: {
         Row: {
           client_id: string | null
@@ -757,6 +933,90 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      tasks: {
+        Row: {
+          action_item_id: string | null
+          call_id: string | null
+          client_id: string | null
+          completed_at: string | null
+          created_at: string
+          description: string | null
+          due_date: string | null
+          id: string
+          owner_id: string
+          position: number
+          project_id: string | null
+          source: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          action_item_id?: string | null
+          call_id?: string | null
+          client_id?: string | null
+          completed_at?: string | null
+          created_at?: string
+          description?: string | null
+          due_date?: string | null
+          id?: string
+          owner_id?: string
+          position?: number
+          project_id?: string | null
+          source?: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          action_item_id?: string | null
+          call_id?: string | null
+          client_id?: string | null
+          completed_at?: string | null
+          created_at?: string
+          description?: string | null
+          due_date?: string | null
+          id?: string
+          owner_id?: string
+          position?: number
+          project_id?: string | null
+          source?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tasks_call_id_fkey"
+            columns: ["call_id"]
+            isOneToOne: false
+            referencedRelation: "calls"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_call_id_fkey"
+            columns: ["call_id"]
+            isOneToOne: false
+            referencedRelation: "v_open_action_items"
+            referencedColumns: ["call_id"]
+          },
+          {
+            foreignKeyName: "tasks_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
@@ -918,6 +1178,10 @@ export type Database = {
         Args: { p_calls?: number; p_client_id: string }
         Returns: Json
       }
+      dismiss_attention: {
+        Args: { p_note_id: string; p_reason?: string }
+        Returns: number
+      }
       hybrid_search: {
         Args: {
           date_from?: string
@@ -954,6 +1218,7 @@ export type Database = {
         Returns: string
       }
       is_brain_owner: { Args: { uid: string }; Returns: boolean }
+      is_owner_attendee: { Args: { p_attendees: Json }; Returns: boolean }
       match_chunks: {
         Args: {
           date_from?: string
@@ -991,6 +1256,10 @@ export type Database = {
       }
       set_action_item_done: {
         Args: { p_call_id: string; p_done?: boolean; p_item_id: string }
+        Returns: boolean
+      }
+      set_task_status: {
+        Args: { p_position?: number; p_status: string; p_task_id: string }
         Returns: boolean
       }
       try_date: { Args: { p: string }; Returns: string }

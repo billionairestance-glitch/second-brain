@@ -5,7 +5,7 @@
 // Returns the client's recent calls, open action items, past decisions, linked frameworks,
 // and the frameworks/offers most relevant to them by semantic match. Every item carries note_id/url.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { claudeConfigured, claudeJson } from "../_shared/claude.ts";
+import { ClaudeUnavailable, claudeConfigured, claudeJson } from "../_shared/claude.ts";
 import { adminClient, authorizeOwner, CORS_HEADERS, type Db, errorMessage, json, UUID_RE } from "../_shared/core.ts";
 import { embed } from "../_shared/embeddings.ts";
 import { scopedClient } from "../_shared/search.ts";
@@ -129,6 +129,9 @@ Deno.serve(async (req) => {
 
     // Optional AI brief with ref labels that map back to notes/library items.
     let aiBrief: { text: string; refs: Record<string, { note_id: string; title: string; url: string | null }> } | null = null;
+    let briefNote: string | null = body.include_brief !== false && !claudeConfigured()
+      ? "AI summary unavailable: ANTHROPIC_API_KEY is not set"
+      : null;
     if (body.include_brief !== false && claudeConfigured()) {
       const refs: Record<string, { note_id: string; title: string; url: string | null }> = {};
       const label = (prefix: string, i: number, note_id: string, title: string, url: string | null) => {
@@ -158,7 +161,10 @@ Deno.serve(async (req) => {
         const used = new Set((data.brief.match(/\[(?:N|L)\d+\]/g) ?? []).map((s) => s.slice(1, -1)));
         aiBrief = { text: data.brief, refs: Object.fromEntries(Object.entries(refs).filter(([k]) => used.has(k))) };
       } catch (e) {
-        aiBrief = { text: `Brief unavailable: ${errorMessage(e)}`, refs: {} };
+        aiBrief = null;
+        briefNote = e instanceof ClaudeUnavailable
+          ? `AI summary unavailable: ${e.message}`
+          : `AI summary failed: ${errorMessage(e)}`;
       }
     }
 
@@ -171,6 +177,7 @@ Deno.serve(async (req) => {
       linked_frameworks: brief.linked_frameworks,
       relevant_frameworks_and_offers: relevant,
       brief: aiBrief,
+      brief_note: briefNote,
     });
   } catch (e) {
     return json(500, { error: errorMessage(e) });

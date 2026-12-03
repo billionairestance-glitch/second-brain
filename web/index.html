@@ -6,7 +6,7 @@
   <meta name="referrer" content="no-referrer" />
   <title>Second Brain</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>" />
-  <link rel="stylesheet" href="./styles.css?v=20261203" />
+  <link rel="stylesheet" href="./styles.css?v=20261204" />
 </head>
 <body>
   <!-- Sign-in -->
@@ -27,12 +27,17 @@
       <div class="brand">🧠 Second Brain</div>
       <nav id="tabs" class="tabs" role="tablist">
         <button data-tab="dashboard" class="active">Dashboard</button>
-        <button data-tab="search">Search</button>
-        <button data-tab="ask">Ask</button>
+        <button data-tab="calls">Calls</button>
+        <button data-tab="tasks">Tasks</button>
+        <button data-tab="notes">Notes</button>
         <button data-tab="clients">Clients</button>
         <button data-tab="library">Library</button>
-        <button data-tab="capture">Capture</button>
+        <button data-tab="ask">Ask</button>
       </nav>
+      <form id="gsearch-form" class="gsearch" role="search">
+        <input id="gsearch-q" type="search" placeholder="Search notes… (meaning or keywords)" minlength="2" autocomplete="off" aria-label="Search" />
+        <div id="gsearch-panel" class="gsearch-panel" hidden></div>
+      </form>
       <div class="account"><span id="user-email" class="muted"></span><button id="sign-out" class="ghost">Sign out</button></div>
     </header>
 
@@ -40,52 +45,120 @@
       <!-- Dashboard -->
       <section id="tab-dashboard" class="tab">
         <div id="stats" class="stats"></div>
+        <div id="dash-projects-card" class="card" hidden>
+          <div class="card-head"><h2>My projects</h2><a href="#" data-goto="clients" class="small">View all</a></div>
+          <div id="dash-projects" class="projects"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>My tasks</h2>
+            <div class="row">
+              <div class="seg" id="dash-task-view"><button data-v="board" class="on">Board</button><button data-v="calendar">Calendar</button></div>
+              <button id="dash-new-task" class="ghost small-btn">+ New task</button>
+              <a href="#" data-goto="tasks" class="small">View all</a>
+            </div>
+          </div>
+          <div id="dash-tasks"></div>
+        </div>
         <div class="grid two">
           <div class="card">
-            <div class="card-head"><h2>My open action items</h2></div>
-            <div id="action-items" class="list"></div>
-            <details id="others-wrap" class="others">
-              <summary id="others-head">Owned by others</summary>
-              <div id="others-items" class="list"></div>
-            </details>
+            <div class="card-head"><h2>Upcoming calls</h2><span class="row"><span class="muted small">next 14 days</span><a href="#" data-goto="calls" class="small">View all</a></span></div>
+            <div id="dash-upcoming" class="list"></div>
           </div>
           <div class="card">
-            <div class="card-head"><h2>Recent notes</h2><span class="muted small">last 30 days</span></div>
-            <div id="recent-notes" class="list"></div>
+            <div class="card-head"><h2>Recent notes</h2><span class="row"><span class="muted small">last 14 days</span><a href="#" data-goto="notes" class="small">View all</a></span></div>
+            <div id="dash-recent" class="list"></div>
           </div>
         </div>
         <div class="grid two">
           <div class="card">
-            <div class="card-head"><h2>Needs attention</h2><span class="muted small">weekly fix-list</span></div>
-            <div id="attention" class="list"></div>
+            <div class="card-head"><h2>Needs attention</h2><a href="#" data-goto="notes:attention" class="small">View all</a></div>
+            <div id="dash-attention" class="list"></div>
           </div>
           <div class="card">
-            <div class="card-head"><h2>Digests</h2><button id="run-weekly" class="ghost small-btn">Run weekly review</button></div>
-            <div id="digests" class="list"></div>
+            <div class="card-head"><h2>Digests</h2><span class="row"><button id="run-weekly" class="ghost small-btn">Run weekly review</button><a href="#" data-goto="notes:digests" class="small">View all</a></span></div>
+            <div id="dash-digests" class="list"></div>
           </div>
         </div>
       </section>
 
-      <!-- Search -->
-      <section id="tab-search" class="tab" hidden>
-        <form id="search-form" class="card searchbar">
-          <input id="search-q" type="search" placeholder="Search by meaning or keywords, e.g. “how do I prove which content brings revenue”" required minlength="2" />
-          <select id="search-client"><option value="">All clients</option></select>
-          <input id="search-from" type="date" title="From date" />
-          <input id="search-to" type="date" title="To date" />
-          <button class="primary">Search</button>
-        </form>
-        <div id="search-results" class="list"></div>
+      <!-- Calls -->
+      <section id="tab-calls" class="tab" hidden>
+        <div class="grid two">
+          <div class="card">
+            <div class="card-head"><h2>Upcoming calls</h2><button id="new-call" class="ghost small-btn">+ Schedule a call</button></div>
+            <div id="calls-upcoming" class="list"></div>
+          </div>
+          <form id="capture-form" class="card capture">
+            <div class="card-head"><h2>Record a note</h2></div>
+            <div class="row">
+              <label>Type
+                <select id="cap-type">
+                  <option value="call">Call</option><option value="meeting_note">Meeting note</option>
+                  <option value="doc">Doc</option><option value="other">Other</option>
+                </select>
+              </label>
+              <label>Date <input id="cap-date" type="date" /></label>
+              <label class="grow">Client <input id="cap-client" list="client-names" placeholder="optional" /></label>
+            </div>
+            <label>Title <input id="cap-title" placeholder="optional, defaults to first line" /></label>
+            <label>Link <input id="cap-url" type="url" placeholder="https://… (recording, doc), optional" /></label>
+            <label>Content <textarea id="cap-content" rows="8" required placeholder="Type or paste your notes or transcript. Secrets (API keys, passwords) are redacted automatically before anything is stored."></textarea></label>
+            <datalist id="client-names"></datalist>
+            <div class="row"><button class="primary">Save note</button><span id="cap-status" class="muted small"></span></div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Previous calls &amp; call notes</h2><span id="calls-count" class="muted small"></span></div>
+          <div id="calls-previous" class="list"></div>
+        </div>
       </section>
 
-      <!-- Ask -->
-      <section id="tab-ask" class="tab" hidden>
-        <form id="ask-form" class="card">
-          <label>Ask your Second Brain<textarea id="ask-q" rows="3" placeholder="What did we agree with Northwind about pricing?" required minlength="3"></textarea></label>
-          <div class="row"><select id="ask-client"><option value="">All clients</option></select><button class="primary">Ask</button></div>
-          <p class="muted small">Answers come only from your notes and cite each source. If nothing supports an answer you'll see “Not found in the Second Brain.”</p>
-        </form>
-        <div id="ask-result"></div>
+      <!-- Tasks -->
+      <section id="tab-tasks" class="tab" hidden>
+        <div class="card">
+          <div class="card-head">
+            <div class="seg" id="task-view"><button data-v="board" class="on">Board</button><button data-v="calendar">Calendar</button><button data-v="list">List</button></div>
+            <div class="row">
+              <select id="task-f-client" aria-label="Client filter"></select>
+              <select id="task-f-project" aria-label="Project filter"></select>
+              <label class="check"><input id="task-f-done" type="checkbox" /> show done</label>
+              <button id="new-task" class="primary small-btn">+ New task</button>
+            </div>
+          </div>
+          <div id="tasks-view"></div>
+        </div>
+        <details id="others-wrap" class="card others">
+          <summary id="others-head">Action items owned by others</summary>
+          <div id="others-items" class="list"></div>
+        </details>
+      </section>
+
+      <!-- Notes -->
+      <section id="tab-notes" class="tab" hidden>
+        <div class="seg" id="notes-sub"><button data-v="notes" class="on">All notes</button><button data-v="attention">Needs attention</button><button data-v="digests">Digests</button></div>
+        <div id="notes-pane-notes" class="card">
+          <form id="notes-filter" class="row">
+            <select id="nf-client" aria-label="Client"></select>
+            <select id="nf-type" aria-label="Type">
+              <option value="">All types</option><option value="call">Call</option><option value="meeting_note">Meeting note</option>
+              <option value="framework">Framework</option><option value="offer">Offer</option><option value="doc">Doc</option><option value="other">Other</option>
+            </select>
+            <select id="nf-tag" aria-label="Tag"><option value="">All tags</option></select>
+            <input id="nf-from" type="date" title="From" />
+            <input id="nf-to" type="date" title="To" />
+            <span id="notes-count" class="muted small"></span>
+          </form>
+          <div id="notes-list" class="list"></div>
+        </div>
+        <div id="notes-pane-attention" class="card" hidden>
+          <div class="card-head"><h2>Needs attention</h2><span class="muted small">✓ Done hides a reason until the note's content changes</span></div>
+          <div id="attention-list" class="list"></div>
+        </div>
+        <div id="notes-pane-digests" class="card" hidden>
+          <div class="card-head"><h2>Digests</h2><span class="muted small">daily (nightly job) and weekly (Mondays)</span></div>
+          <div id="digests-list" class="list"></div>
+        </div>
       </section>
 
       <!-- Clients -->
@@ -99,37 +172,24 @@
       <!-- Library -->
       <section id="tab-library" class="tab" hidden>
         <div class="grid two">
-          <div class="card"><div class="card-head"><h2>Frameworks</h2></div><div id="frameworks" class="list"></div></div>
-          <div class="card"><div class="card-head"><h2>Offers</h2></div><div id="offers" class="list"></div></div>
+          <div class="card"><div class="card-head"><h2>Frameworks</h2><button id="add-framework" class="ghost small-btn">+ Add framework</button></div><div id="frameworks" class="list"></div></div>
+          <div class="card"><div class="card-head"><h2>Offers</h2><button id="add-offer" class="ghost small-btn">+ Add offer</button></div><div id="offers" class="list"></div></div>
         </div>
       </section>
 
-      <!-- Capture -->
-      <section id="tab-capture" class="tab" hidden>
-        <form id="capture-form" class="card capture">
-          <h2>Capture a note</h2>
-          <div class="row">
-            <label>Type
-              <select id="cap-type">
-                <option value="call">Call</option><option value="meeting_note">Meeting note</option>
-                <option value="framework">Framework</option><option value="offer">Offer</option>
-                <option value="doc">Doc</option><option value="other">Other</option>
-              </select>
-            </label>
-            <label>Date <input id="cap-date" type="date" /></label>
-            <label class="grow">Client (name) <input id="cap-client" list="client-names" placeholder="optional" /></label>
-          </div>
-          <label>Title <input id="cap-title" placeholder="optional, defaults to first line" /></label>
-          <label>Link <input id="cap-url" type="url" placeholder="https://… (recording, doc), optional" /></label>
-          <label>Content <textarea id="cap-content" rows="12" required placeholder="Paste the transcript or notes. Secrets (API keys, passwords) are redacted automatically before anything is stored."></textarea></label>
-          <datalist id="client-names"></datalist>
-          <div class="row"><button class="primary">Save to Second Brain</button><span id="cap-status" class="muted"></span></div>
+      <!-- Ask -->
+      <section id="tab-ask" class="tab" hidden>
+        <form id="ask-form" class="card">
+          <label>Ask your Second Brain<textarea id="ask-q" rows="3" placeholder="What did we agree with Northwind about pricing?" required minlength="3"></textarea></label>
+          <div class="row"><select id="ask-client"><option value="">All clients</option></select><button class="primary">Ask</button></div>
+          <p class="muted small">Answers come only from your notes and cite each source. If nothing supports an answer you'll see “Not found in the Second Brain.”</p>
         </form>
+        <div id="ask-result"></div>
       </section>
     </main>
   </div>
 
-  <!-- Note drawer -->
+  <!-- Drawer (notes, forms, briefs) -->
   <aside id="drawer" class="drawer" hidden aria-modal="true" role="dialog">
     <div class="drawer-panel">
       <button id="drawer-close" class="ghost close" aria-label="Close">✕</button>
@@ -138,6 +198,6 @@
   </aside>
 
   <div id="toast" class="toast" hidden></div>
-  <script type="module" src="./app.js?v=20261203"></script>
+  <script type="module" src="./app.js?v=20261204"></script>
 </body>
 </html>

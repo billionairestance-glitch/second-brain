@@ -1,6 +1,7 @@
 // Second Brain web interface. Plain ES modules, no build step (works on GitHub Pages).
 // Security: every value from the database is inserted as TEXT (textContent via h()), never as HTML,
 // and links are only rendered for http(s) URLs. Data access = your Supabase session + RLS.
+// Anything searchable (notes, frameworks, offers) is written through the `ingest` function.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
 
@@ -27,8 +28,9 @@ function h(tag, attrs = {}, ...children) {
     if (k === "class") el.className = v;
     else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
     else if (k === "href") {
-      if (safeUrl(v)) el.setAttribute("href", v);
-    } else el.setAttribute(k, v === true ? "" : String(v));
+      if (safeUrl(v) || v === "#") el.setAttribute("href", v);
+    } else if (k === "value") el.value = v;
+    else el.setAttribute(k, v === true ? "" : String(v));
   }
   for (const c of children.flat(Infinity)) {
     if (c == null || c === false) continue;
@@ -44,12 +46,24 @@ const extLink = (url, text = "Open source ↗") =>
   safeUrl(url) ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, text) : null;
 const badge = (text, kind = "") => (text ? h("span", { class: `badge ${kind}` }, text) : null);
 const typeBadge = (t) => (t ? badge(String(t).replace("_", " "), "neutral") : null);
+const link = (text, fn) => h("a", { href: "#", onclick: (e) => (e.preventDefault(), fn()) }, text);
+
+const pad = (n) => String(n).padStart(2, "0");
+const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => isoDay(new Date());
+const addDays = (n, from = new Date()) => {
+  const d = new Date(from);
+  d.setDate(d.getDate() + n);
+  return d;
+};
 
 function fmtDate(d) {
   if (!d) return "";
   const date = new Date(d.length === 10 ? `${d}T12:00:00` : d);
   return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
+const fmtDateTime = (d) =>
+  d ? new Date(d).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 
 let toastTimer;
 function toast(msg) {
@@ -86,6 +100,17 @@ function must({ data, error }) {
   return data;
 }
 
+const submitBtn = (e) => e.submitter ?? e.target.querySelector("button[type=submit], button:not([type])");
+
+// form-field helpers (label + control)
+const field = (label, control, cls = "") => h("label", { class: cls }, label, control);
+const input = (id, attrs = {}) => h("input", { id, ...attrs });
+const select = (id, options, value = "") =>
+  h("select", { id }, options.map(([v, t]) => h("option", { value: v, selected: String(v) === String(value ?? "") }, t)));
+const clientOptions = (blank = "No client") => [["", blank], ...clients.map((c) => [c.id, c.name])];
+const projectOptions = (clientId, blank = "No project") =>
+  [["", blank], ...projects.filter((p) => !clientId || p.client_id === clientId || !p.client_id).map((p) => [p.id, p.name])];
+
 // ---------- auth ----------
 async function boot() {
   const { data } = await sb.auth.getSession();
@@ -107,12 +132,12 @@ function showApp(session) {
   $("#login-view").hidden = true;
   $("#app-view").hidden = false;
   $("#user-email").textContent = session.user.email ?? "";
-  loadClients().then(() => showTab("dashboard"));
+  Promise.all([loadClients(), loadProjects()]).then(() => showTab("dashboard")).catch((e) => toast(e.message));
 }
 
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const btn = e.submitter ?? e.target.querySelector("button[type=submit], button:not([type])");
+  const btn = submitBtn(e);
   btn.disabled = true;
   $("#login-error").textContent = "";
   const { data, error } = await sb.auth.signInWithPassword({
@@ -130,18 +155,18 @@ $("#sign-out").addEventListener("click", () => sb.auth.signOut());
 // ---------- tabs ----------
 const loaders = {
   dashboard: loadDashboard,
-  search: () => $("#search-q").focus(),
-  ask: () => $("#ask-q").focus(),
+  calls: loadCalls,
+  tasks: loadTasksTab,
+  notes: loadNotesTab,
   clients: loadClientsTab,
   library: loadLibrary,
-  capture: () => {
-    if (!$("#cap-date").value) $("#cap-date").value = new Date().toISOString().slice(0, 10);
-  },
+  ask: () => $("#ask-q").focus(),
 };
 
-function showTab(name) {
+function showTab(name, sub) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((s) => (s.hidden = s.id !== `tab-${name}`));
+  if (name === "notes" && sub) notesSub = sub;
   Promise.resolve()
     .then(() => loaders[name]?.())
     .catch((e) => toast(e.message));
@@ -150,182 +175,77 @@ $("#tabs").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tab]");
   if (b) showTab(b.dataset.tab);
 });
+// "View all" links: data-goto="tab" or "tab:subview"
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-goto]");
+  if (!a) return;
+  e.preventDefault();
+  const [tab, sub] = a.dataset.goto.split(":");
+  showTab(tab, sub);
+});
 
-// ---------- clients cache (for filters + capture) ----------
+// segmented controls: <div class="seg"><button data-v=…>
+function segValue(seg) {
+  return seg.querySelector("button.on")?.dataset.v;
+}
+function bindSeg(seg, onChange) {
+  seg.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-v]");
+    if (!b) return;
+    seg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    onChange(b.dataset.v);
+  });
+}
+function setSeg(seg, v) {
+  seg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.v === v));
+}
+
+// ---------- caches ----------
 let clients = [];
 async function loadClients() {
   clients = must(await sb.from("clients").select("id, name, company, status, industry, notes").order("name"));
-  for (const sel of ["#search-client", "#ask-client"]) {
+  fill($("#ask-client"), h("option", { value: "" }, "All clients"), clients.map((c) => h("option", { value: c.id }, c.name)));
+  for (const sel of ["#nf-client", "#task-f-client"]) {
     const s = $(sel);
+    const v = s.value;
     fill(s, h("option", { value: "" }, "All clients"), clients.map((c) => h("option", { value: c.id }, c.name)));
+    s.value = v;
   }
   fill($("#client-names"), clients.map((c) => h("option", { value: c.name })));
 }
 const clientName = (id) => clients.find((c) => c.id === id)?.name ?? null;
 
-// ---------- dashboard ----------
-async function loadDashboard() {
-  fill($("#action-items"), loading());
-  fill($("#recent-notes"), loading());
-  fill($("#attention"), loading());
-  fill($("#digests"), loading());
-
-  const [notesCount, items, recent, attention, digests] = await Promise.all([
-    sb.from("notes").select("id", { count: "exact", head: true }),
-    sb.from("v_open_action_items").select("*").limit(60),
-    sb.from("v_recent_notes").select("*").limit(20),
-    sb.from("v_untagged_or_stale").select("*").limit(30),
-    sb.from("digests").select("id, kind, period_start, period_end, summary").order("period_start", { ascending: false }).limit(6),
-  ]);
-  const allOpen = must(items);
-  const openItems = allOpen.filter((i) => i.is_mine !== false); // mine (owner is me / an internal attendee)
-  const othersItems = allOpen.filter((i) => i.is_mine === false);
-  const att = must(attention);
-
-  const stat = (num, lbl, cls = "") => h("div", { class: `stat ${cls}` }, h("div", { class: "num" }, num), h("div", { class: "lbl" }, lbl));
-  const overdue = openItems.filter((i) => i.overdue).length;
-  fill(
-    $("#stats"),
-    stat(notesCount.count ?? 0, "notes"),
-    stat(openItems.length, "my open items"),
-    stat(overdue, "overdue", overdue ? "warn" : ""),
-    stat(att.length, "need attention", att.length ? "warn" : ""),
-    stat(clients.length, "clients"),
-  );
-
-  // action items: mine first; items owned by other people are listed separately (never deleted)
-  const renderItem = (a) =>
-        h(
-          "div",
-          { class: "item" },
-          h("button", {
-            class: "ghost small-btn",
-            title: "Mark done",
-            onclick: async (ev) => {
-              ev.target.disabled = true;
-              const { data, error } = await sb.rpc("set_action_item_done", { p_call_id: a.call_id, p_item_id: a.action_item_id, p_done: true });
-              if (error || !data) {
-                ev.target.disabled = false;
-                return toast(error?.message ?? "Could not update the item");
-              }
-              toast("Marked done");
-              loadDashboard();
-            },
-          }, "✓ Done"),
-          h(
-            "div",
-            { class: "main" },
-            h("div", {}, a.text),
-            h(
-              "div",
-              { class: "meta" },
-              a.owner && h("span", {}, a.owner),
-              a.overdue ? badge(`overdue · ${fmtDate(a.due_date)}`, "bad") : a.due_date ? badge(`due ${fmtDate(a.due_date)}`, "warn") : a.due_raw ? badge(a.due_raw, "neutral") : null,
-              a.client_name && badge(a.client_name),
-              a.note_title && h("a", { href: "#", onclick: (e) => (e.preventDefault(), openNote(a.note_id)) }, a.note_title),
-              a.source_url && extLink(a.source_url, "▶ recording"),
-            ),
-          ),
-        );
-  fill($("#action-items"), openItems.length ? openItems.map(renderItem) : empty("Nothing open. 🎉"));
-  $("#others-head").textContent = `Owned by others (${othersItems.length})`;
-  $("#others-wrap").hidden = !othersItems.length;
-  fill($("#others-items"), othersItems.map(renderItem));
-
-  // recent notes
-  const rec = must(recent);
-  fill(
-    $("#recent-notes"),
-    rec.length
-      ? rec.map((n) =>
-        h(
-          "div",
-          { class: "item" },
-          h(
-            "div",
-            { class: "main" },
-            h("div", { class: "title", onclick: () => openNote(n.note_id) }, n.title),
-            h(
-              "div",
-              { class: "meta" },
-              fmtDate(n.note_date),
-              typeBadge(n.source_type),
-              n.client_name && badge(n.client_name),
-              !n.is_embedded && badge("indexing…", "warn"),
-              !n.is_auto_tagged && badge("not AI-tagged", "neutral"),
-            ),
-            n.topic_tags?.length ? h("div", { class: "tagrow" }, n.topic_tags.map((t) => badge(t))) : null,
-          ),
-        )
-      )
-      : empty("No notes in the last 30 days."),
-  );
-
-  // needs attention
-  const reasonLabel = {
-    no_topic_tags: "no topic tags", not_embedded: "not indexed", embedding_stale: "index stale",
-    chunks_missing_embedding: "indexing…", not_auto_tagged: "not AI-tagged", tags_stale: "tags stale",
-    no_summary: "no summary", call_without_client: "no client", very_short: "very short",
-  };
-  fill(
-    $("#attention"),
-    att.length
-      ? att.map((n) =>
-        h(
-          "div",
-          { class: "item" },
-          h(
-            "div",
-            { class: "main" },
-            h("div", { class: "title", onclick: () => openNote(n.note_id) }, n.title),
-            h("div", { class: "meta" }, fmtDate(n.note_date), typeBadge(n.source_type)),
-            h("div", { class: "tagrow" }, (n.reasons ?? []).map((r) => badge(reasonLabel[r] ?? r, "warn"))),
-          ),
-        )
-      )
-      : empty("Everything is tagged and indexed."),
-  );
-
-  // digests
-  const dg = must(digests);
-  fill(
-    $("#digests"),
-    dg.length
-      ? dg.map((d) =>
-        h(
-          "div",
-          { class: "item" },
-          h(
-            "div",
-            { class: "main" },
-            h("div", { class: "meta" }, badge(d.kind, d.kind === "weekly" ? "" : "neutral"),
-              d.kind === "weekly" ? `${fmtDate(d.period_start)} – ${fmtDate(d.period_end)}` : fmtDate(d.period_start)),
-            h("div", { class: "excerpt" }, d.summary ?? ""),
-          ),
-        )
-      )
-      : empty("No digests yet. The nightly job writes one each day."),
-  );
+let projects = [];
+async function loadProjects() {
+  projects = must(await sb.from("projects").select("*").order("name"));
+  const s = $("#task-f-project");
+  const v = s.value;
+  fill(s, h("option", { value: "" }, "All projects"), projects.map((p) => h("option", { value: p.id }, p.name)));
+  s.value = v;
 }
+const projectName = (id) => projects.find((p) => p.id === id)?.name ?? null;
 
-$("#run-weekly").addEventListener("click", async (e) => {
-  e.target.disabled = true;
-  try {
-    await invoke("weekly-review", {});
-    toast("Weekly review written");
-    loadDashboard();
-  } catch (err) {
-    toast(friendly(err.message));
-  } finally {
-    e.target.disabled = false;
+// ---------- drawer ----------
+function openDrawer(...nodes) {
+  $("#drawer").hidden = false;
+  fill($("#drawer-body"), ...nodes);
+}
+function closeDrawer() {
+  $("#drawer").hidden = true;
+}
+$("#drawer-close").addEventListener("click", closeDrawer);
+$("#drawer").addEventListener("click", (e) => {
+  if (e.target.id === "drawer") closeDrawer();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    closeDrawer();
+    $("#gsearch-panel").hidden = true;
   }
 });
 
-// ---------- note drawer ----------
 async function openNote(id) {
-  const drawer = $("#drawer");
-  drawer.hidden = false;
-  fill($("#drawer-body"), loading());
+  openDrawer(loading());
   try {
     const n = must(
       await sb
@@ -349,6 +269,9 @@ async function openNote(id) {
         extLink(n.sources?.url),
       ),
       tags.length ? h("div", { class: "tagrow" }, tags.map((t) => badge(`${t.tags.kind}: ${t.tags.name}`, t.tags.kind === "topic" ? "" : "neutral"))) : null,
+      call?.attendees?.length
+        ? h("div", { class: "meta", style: "margin-top:6px" }, "Attendees: ", call.attendees.map((a) => a.name || a.email).filter(Boolean).join(", "))
+        : null,
       n.summary && h("div", { class: "section" }, h("h3", {}, "Summary"), h("div", { class: "excerpt" }, n.summary)),
       call?.action_items?.length
         ? h("div", { class: "section" }, h("h3", {}, "Action items"),
@@ -365,220 +288,529 @@ async function openNote(id) {
     fill($("#drawer-body"), h("p", { class: "error" }, e.message));
   }
 }
-function closeDrawer() {
-  $("#drawer").hidden = true;
-}
-$("#drawer-close").addEventListener("click", closeDrawer);
-$("#drawer").addEventListener("click", (e) => {
-  if (e.target.id === "drawer") closeDrawer();
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeDrawer();
-});
 
-// ---------- search ----------
-$("#search-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const out = $("#search-results");
-  fill(out, loading());
-  const body = { query: $("#search-q").value.trim(), match_count: 20 };
-  if ($("#search-client").value) body.client_id = $("#search-client").value;
-  if ($("#search-from").value) body.date_from = $("#search-from").value;
-  if ($("#search-to").value) body.date_to = $("#search-to").value;
+// ---------- global search (header) ----------
+let searchSeq = 0;
+async function runGlobalSearch() {
+  const q = $("#gsearch-q").value.trim();
+  const panel = $("#gsearch-panel");
+  if (q.length < 2) {
+    panel.hidden = true;
+    return;
+  }
+  const seq = ++searchSeq;
+  panel.hidden = false;
+  fill(panel, loading());
   try {
-    const { results } = await invoke("search", body);
+    const { results } = await invoke("search", { query: q, match_count: 12 });
+    if (seq !== searchSeq) return;
     fill(
-      out,
+      panel,
       results.length
         ? results.map((r) =>
-          h(
-            "div",
-            { class: "card" },
-            h("div", { class: "title", style: "font-weight:600;cursor:pointer", onclick: () => openNote(r.note_id) }, r.title),
-            h(
-              "div",
-              { class: "meta" },
-              fmtDate(r.date),
-              typeBadge(r.source_type),
-              clientName(r.client_id) && badge(clientName(r.client_id)),
-              r.similarity != null && badge(`${Math.round(r.similarity * 100)}% match`, "neutral"),
-              extLink(r.url),
-            ),
-            r.excerpts.slice(0, 2).map((x) => h("div", { class: "excerpt" }, x)),
-          )
-        )
+          h("div", { class: "item clickable", onclick: () => ((panel.hidden = true), openNote(r.note_id)) },
+            h("div", { class: "main" },
+              h("div", { class: "title" }, r.title),
+              h("div", { class: "meta" }, fmtDate(r.date), typeBadge(r.source_type), clientName(r.client_id) && badge(clientName(r.client_id)),
+                r.similarity != null && badge(`${Math.round(r.similarity * 100)}% match`, "neutral")),
+              r.excerpts?.[0] && h("div", { class: "excerpt" }, r.excerpts[0]))))
         : empty("No matches."),
     );
   } catch (err) {
-    fill(out, h("div", { class: "notice bad" }, friendly(err.message)));
+    if (seq === searchSeq) fill(panel, h("div", { class: "notice bad" }, friendly(err.message)));
   }
+}
+let searchTimer;
+$("#gsearch-q").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runGlobalSearch, 450);
 });
-
-// ---------- ask ----------
-$("#ask-form").addEventListener("submit", async (e) => {
+$("#gsearch-q").addEventListener("focus", () => {
+  if ($("#gsearch-panel").childElementCount && $("#gsearch-q").value.trim().length >= 2) $("#gsearch-panel").hidden = false;
+});
+$("#gsearch-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  const out = $("#ask-result");
-  const btn = e.submitter ?? e.target.querySelector("button[type=submit], button:not([type])");
-  btn.disabled = true;
-  fill(out, h("div", { class: "card" }, h("div", { class: "spinner" }, "Thinking… (searching your notes, then asking Claude)")));
-  const body = { question: $("#ask-q").value.trim() };
-  if ($("#ask-client").value) body.client_id = $("#ask-client").value;
+  clearTimeout(searchTimer);
+  runGlobalSearch();
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#gsearch-form")) $("#gsearch-panel").hidden = true;
+});
+
+// ---------- shared renderers ----------
+const reasonLabel = {
+  no_topic_tags: "no topic tags", not_embedded: "not indexed", embedding_stale: "index stale",
+  chunks_missing_embedding: "indexing…", not_auto_tagged: "not AI-tagged", tags_stale: "tags stale",
+  no_summary: "no summary", call_without_client: "no client", very_short: "very short",
+};
+
+function noteItem(n) {
+  return h("div", { class: "item" },
+    h("div", { class: "main" },
+      h("div", { class: "title", onclick: () => openNote(n.note_id ?? n.id) }, n.title),
+      h("div", { class: "meta" }, fmtDate(n.note_date), typeBadge(n.source_type), (n.client_name ?? clientName(n.client_id)) && badge(n.client_name ?? clientName(n.client_id)),
+        n.is_embedded === false && badge("indexing…", "warn")),
+      n.summary && h("div", { class: "excerpt clamp" }, n.summary),
+      n.tags?.length ? h("div", { class: "tagrow" }, n.tags.map((t) => badge(t))) : null));
+}
+
+function attentionItem(n, reload) {
+  return h("div", { class: "item" },
+    h("button", {
+      class: "ghost small-btn",
+      title: "Mark done: hides these reasons until the note's content changes",
+      onclick: async (ev) => {
+        ev.target.disabled = true;
+        const { error } = await sb.rpc("dismiss_attention", { p_note_id: n.note_id });
+        if (error) {
+          ev.target.disabled = false;
+          return toast(error.message);
+        }
+        toast("Marked done");
+        reload();
+      },
+    }, "✓ Done"),
+    h("div", { class: "main" },
+      h("div", { class: "title", onclick: () => openNote(n.note_id) }, n.title),
+      h("div", { class: "meta" }, fmtDate(n.note_date), typeBadge(n.source_type)),
+      h("div", { class: "tagrow" }, (n.reasons ?? []).map((r) => badge(reasonLabel[r] ?? r, "warn")))));
+}
+
+function digestItem(d) {
+  const c = d.content && typeof d.content === "object" ? d.content : null;
+  const detail = c
+    ? Object.entries(c).filter(([k, v]) => k !== "summary" &&
+      ((typeof v === "string" && v.trim()) || typeof v === "number" || (Array.isArray(v) && v.length)))
+      .map(([k, v]) => h("div", { class: "section" }, h("h3", {}, k.replaceAll("_", " ")),
+        Array.isArray(v)
+          ? h("ul", { class: "plain" }, v.slice(0, 50).map((x) => h("li", {}, typeof x === "object" ? (x.title ?? x.text ?? x.name ?? JSON.stringify(x)) : String(x))))
+          : h("div", { class: "excerpt" }, String(v))))
+    : null;
+  return h("details", { class: "item digest" },
+    h("summary", {},
+      h("span", { class: "meta" }, badge(d.kind, d.kind === "weekly" ? "" : "neutral"),
+        d.kind === "weekly" ? `${fmtDate(d.period_start)} – ${fmtDate(d.period_end)}` : fmtDate(d.period_start)),
+      h("div", { class: "excerpt clamp" }, d.summary ?? "")),
+    h("div", { class: "digest-body" }, h("div", { class: "excerpt" }, d.summary ?? ""), detail));
+}
+
+function scheduledItem(s, reload) {
+  const actions = [];
+  if (s.client_id) actions.push(h("button", { class: "ghost small-btn", onclick: () => briefInDrawer(s.client_id, s.title) }, "Pre-call brief"));
+  if (s.status === "scheduled") {
+    actions.push(h("button", { class: "ghost small-btn", onclick: () => scheduleForm(s, reload) }, "Edit"));
+    actions.push(h("button", {
+      class: "ghost small-btn",
+      onclick: async (ev) => {
+        if (!confirm(`Cancel “${s.title}”?`)) return;
+        ev.target.disabled = true;
+        const { error } = await sb.from("scheduled_calls").update({ status: "cancelled" }).eq("id", s.id);
+        if (error) {
+          ev.target.disabled = false;
+          return toast(error.message);
+        }
+        toast("Call cancelled");
+        reload();
+      },
+    }, "Cancel"));
+  }
+  return h("div", { class: "item" },
+    h("div", { class: "main" },
+      h("div", { class: "title" }, s.title),
+      h("div", { class: "meta" }, fmtDateTime(s.starts_at), `${s.duration_min} min`, clientName(s.client_id) && badge(clientName(s.client_id)),
+        s.status !== "scheduled" && badge(s.status, s.status === "done" ? "ok" : "neutral"), extLink(s.meeting_url, "Join ↗")),
+      s.agenda && h("div", { class: "excerpt clamp" }, s.agenda),
+      h("div", { class: "row" }, actions)));
+}
+
+// ---------- dashboard ----------
+let dashTaskView = "board";
+bindSeg($("#dash-task-view"), (v) => {
+  dashTaskView = v;
+  renderDashTasks();
+});
+$("#dash-new-task").addEventListener("click", () => taskEditor(null, {}, loadDashboard));
+let dashTasks = [];
+function renderDashTasks() {
+  const open = dashTasks.filter((t) => t.status !== "done");
+  if (dashTaskView === "calendar") renderCalendar($("#dash-tasks"), open, loadDashboard);
+  else renderBoard($("#dash-tasks"), dashTasks.filter((t) => t.status !== "done" || (t.completed_at && new Date(t.completed_at) > addDays(-7))), loadDashboard);
+}
+
+async function loadDashboard() {
+  for (const id of ["#dash-upcoming", "#dash-recent", "#dash-attention", "#dash-digests"]) fill($(id), loading());
+  const now = new Date();
+  const endOfWeek = addDays(7 - ((now.getDay() + 6) % 7), now); // next Monday 00:00
+  endOfWeek.setHours(0, 0, 0, 0);
+  const [tasks, upcoming, recent, attention, digests] = await Promise.all([
+    sb.from("tasks").select("*").order("position"),
+    sb.from("scheduled_calls").select("*").eq("status", "scheduled").gte("starts_at", addDays(0, new Date(now - 3 * 3600e3)).toISOString())
+      .lte("starts_at", addDays(14).toISOString()).order("starts_at"),
+    sb.from("v_recent_notes").select("*").gte("note_date", isoDay(addDays(-14))).limit(12),
+    sb.from("v_untagged_or_stale").select("*"),
+    sb.from("digests").select("*").order("period_start", { ascending: false }).limit(4),
+  ]);
+  await loadProjects();
+  dashTasks = must(tasks);
+  const up = must(upcoming);
+  const att = must(attention);
+  const open = dashTasks.filter((t) => t.status !== "done");
+  const overdue = open.filter((t) => t.due_date && t.due_date < today()).length;
+  const thisWeek = up.filter((s) => new Date(s.starts_at) < endOfWeek).length;
+
+  const stat = (num, lbl, cls = "", goto) =>
+    h("a", { class: `stat ${cls}`, href: "#", "data-goto": goto }, h("div", { class: "num" }, num), h("div", { class: "lbl" }, lbl));
+  fill($("#stats"),
+    stat(open.length, "my open tasks", "", "tasks"),
+    stat(overdue, "overdue", overdue ? "warn" : "", "tasks"),
+    stat(att.length, "need attention", att.length ? "warn" : "", "notes:attention"),
+    stat(thisWeek, "calls this week", "", "calls"));
+
+  // projects (only if any)
+  const active = projects.filter((p) => p.status !== "done");
+  $("#dash-projects-card").hidden = !active.length;
+  fill($("#dash-projects"), active.map((p) => {
+    const pt = dashTasks.filter((t) => t.project_id === p.id);
+    const done = pt.filter((t) => t.status === "done").length;
+    return h("div", { class: "project clickable", onclick: () => projectForm(p, p.client_id, loadDashboard) },
+      h("div", { class: "title" }, p.name),
+      h("div", { class: "meta" }, clientName(p.client_id) && badge(clientName(p.client_id)), badge(p.status, p.status === "active" ? "ok" : "neutral"),
+        p.end_date && `ends ${fmtDate(p.end_date)}`),
+      h("div", { class: "meta" }, `${pt.length - done} open · ${done} done`),
+      h("div", { class: "bar" }, h("span", { style: `width:${pt.length ? Math.round((done / pt.length) * 100) : 0}%` })));
+  }));
+
+  setSeg($("#dash-task-view"), dashTaskView);
+  renderDashTasks();
+  fill($("#dash-upcoming"), up.length ? up.map((s) => scheduledItem(s, loadDashboard)) : empty("No calls scheduled in the next 14 days."));
+  const rec = must(recent).map((n) => ({ ...n, tags: n.topic_tags }));
+  fill($("#dash-recent"), rec.length ? rec.map(noteItem) : empty("No notes in the last 14 days."));
+  fill($("#dash-attention"), att.length ? [att.slice(0, 6).map((n) => attentionItem(n, loadDashboard)),
+    att.length > 6 ? h("div", { class: "muted small" }, `+ ${att.length - 6} more`) : null] : empty("Everything is tagged and indexed."));
+  const dg = must(digests);
+  fill($("#dash-digests"), dg.length ? dg.map(digestItem) : empty("No digests yet. The nightly job writes one each day."));
+}
+
+$("#run-weekly").addEventListener("click", async (e) => {
+  e.target.disabled = true;
   try {
-    const r = await invoke("ask", body);
-    const byRef = new Map((r.citations ?? []).map((c) => [c.ref, c]));
-    // Render the answer as text, turning [n] markers into buttons that open the cited note.
-    const parts = (r.answer ?? "").split(/(\[\d+\])/g).map((p) => {
-      const m = p.match(/^\[(\d+)\]$/);
-      if (m && byRef.has(Number(m[1]))) {
-        const c = byRef.get(Number(m[1]));
-        return h("button", { class: "cite", title: c.title, onclick: () => openNote(c.note_id) }, m[1]);
-      }
-      return p;
-    });
-    fill(
-      out,
-      h(
-        "div",
-        { class: "card" },
-        h("div", { class: "answer" }, parts),
-        r.citations?.length
-          ? h("div", { class: "section" }, h("h3", {}, "Sources"),
-            h("div", { class: "list" }, r.citations.map((c) =>
-              h("div", { class: "item" },
-                h("span", { class: "cite" }, c.ref),
-                h("div", { class: "main" },
-                  h("div", { class: "title", onclick: () => openNote(c.note_id) }, c.title),
-                  h("div", { class: "meta" }, fmtDate(c.date), typeBadge(c.source_type), extLink(c.url)))))))
-          : null,
-      ),
-    );
+    await invoke("weekly-review", {});
+    toast("Weekly review written");
+    loadDashboard();
   } catch (err) {
-    fill(out, h("div", { class: "notice" }, friendly(err.message)));
+    toast(friendly(err.message));
   } finally {
-    btn.disabled = false;
+    e.target.disabled = false;
   }
 });
 
-// ---------- clients ----------
-async function loadClientsTab() {
-  await loadClients();
-  fill(
-    $("#client-list"),
-    clients.length
-      ? clients.map((c) =>
-        h("div", { class: "item" },
-          h("div", { class: "main" },
-            h("div", { class: "title", onclick: () => showClient(c.id) }, c.name),
-            h("div", { class: "meta" }, c.company, badge(c.status, c.status === "active" ? "ok" : "neutral")))))
-      : empty("No clients yet. They're created when you capture a note with a client name."),
-  );
+// ---------- tasks: board / calendar / list ----------
+const STATUSES = [["todo", "To do"], ["in_progress", "In progress"], ["done", "Done"]];
+
+function taskCard(t, reload) {
+  const overdue = t.status !== "done" && t.due_date && t.due_date < today();
+  return h("div", {
+    class: `task-card${t.status === "done" ? " done" : ""}`,
+    draggable: "true",
+    "data-id": t.id,
+    ondragstart: (e) => {
+      e.dataTransfer.setData("text/plain", t.id);
+      e.dataTransfer.effectAllowed = "move";
+      e.currentTarget.classList.add("dragging");
+    },
+    ondragend: (e) => e.currentTarget.classList.remove("dragging"),
+    onclick: () => taskEditor(t, {}, reload),
+  },
+  h("div", { class: "title" }, t.title),
+  h("div", { class: "meta" },
+    t.due_date && badge(overdue ? `overdue · ${fmtDate(t.due_date)}` : fmtDate(t.due_date), overdue ? "bad" : "warn"),
+    clientName(t.client_id) && badge(clientName(t.client_id)),
+    projectName(t.project_id) && badge(projectName(t.project_id), "neutral"),
+    t.source === "call" && badge("from call", "neutral")),
+  t.description && h("div", { class: "excerpt clamp" }, t.description));
 }
 
-async function showClient(id) {
-  const c = clients.find((x) => x.id === id);
-  const box = $("#client-detail");
-  const briefBox = h("div", {});
-  const timeline = h("div", { class: "list" }, loading());
-  const briefBtn = (withAi) =>
-    h("button", {
-      class: withAi ? "primary" : "ghost",
-      onclick: async (e) => {
-        e.target.disabled = true;
-        fill(briefBox, loading());
-        try {
-          renderBrief(briefBox, await invoke("pre-call-brief", { client_id: id, include_brief: withAi }));
-        } catch (err) {
-          fill(briefBox, h("div", { class: "notice" }, friendly(err.message)));
-        } finally {
-          e.target.disabled = false;
-        }
+async function moveTask(id, status, position, reload) {
+  const { error } = await sb.rpc("set_task_status", { p_task_id: id, p_status: status, p_position: position });
+  if (error) toast(error.message);
+  reload();
+}
+
+function renderBoard(box, tasks, reload) {
+  const cols = STATUSES.map(([st, label]) => {
+    const list = tasks.filter((t) => t.status === st).sort((a, b) => a.position - b.position);
+    const body = h("div", { class: "col-body" }, list.length ? list.map((t) => taskCard(t, reload)) : h("div", { class: "empty small" }, "Drop here"));
+    const col = h("div", {
+      class: "col",
+      ondragover: (e) => {
+        e.preventDefault();
+        col.classList.add("over");
       },
-    }, withAi ? "Pre-call brief + AI summary" : "Pre-call brief");
-  fill(
-    box,
-    h("h2", {}, c.name),
-    h("div", { class: "meta" }, c.company, c.industry, badge(c.status, c.status === "active" ? "ok" : "neutral")),
-    c.notes && h("p", { class: "muted" }, c.notes),
-    h("div", { class: "row" }, briefBtn(false), briefBtn(true)),
-    briefBox,
-    h("div", { class: "section" }, h("h3", {}, "Timeline"), timeline),
-  );
-  const rows = must(await sb.from("v_client_timeline").select("*").eq("client_id", id).limit(100));
-  fill(
-    timeline,
-    rows.length
-      ? rows.map((r) =>
-        h("div", { class: "item" },
-          h("div", { class: "main" },
-            h("div", { class: "title", onclick: () => r.note_id && openNote(r.note_id) }, r.title),
-            h("div", { class: "meta" }, fmtDate(r.event_date), badge(r.event_type === "framework_applied" ? "framework applied" : r.source_type, "neutral"), extLink(r.source_url)),
-            r.summary && h("div", { class: "excerpt" }, r.summary))))
-      : empty("Nothing yet for this client."),
-  );
+      ondragleave: () => col.classList.remove("over"),
+      ondrop: (e) => {
+        e.preventDefault();
+        col.classList.remove("over");
+        const id = e.dataTransfer.getData("text/plain");
+        if (!id) return;
+        // position: before the card dropped on (midpoint with its predecessor), else at the end
+        const others = list.filter((t) => t.id !== id);
+        const target = e.target.closest(".task-card");
+        let pos;
+        const ti = target ? others.findIndex((t) => t.id === target.dataset.id) : -1;
+        if (ti >= 0) pos = ti === 0 ? others[0].position - 1 : (others[ti - 1].position + others[ti].position) / 2;
+        else pos = others.length ? others[others.length - 1].position + 1 : Date.now() / 1000;
+        const t = tasks.find((x) => x.id === id);
+        if (t && t.status === st && t.position === pos) return;
+        moveTask(id, st, pos, reload);
+      },
+    }, h("div", { class: "col-head" }, label, h("span", { class: "muted" }, list.length)), body);
+    return col;
+  });
+  fill(box, h("div", { class: "board" }, cols));
 }
 
-function renderBrief(box, b) {
-  const sec = (title, items, render) =>
-    h("div", { class: "section" }, h("h3", {}, title), items?.length ? h("div", { class: "list" }, items.map(render)) : empty("None."));
-  fill(
-    box,
-    b.brief?.text && h("div", { class: "section card" }, h("h3", {}, "AI brief"), h("div", { class: "answer" }, b.brief.text)),
-    sec("Open action items", b.open_action_items, (a) =>
-      h("div", { class: "item" }, h("div", { class: "main" }, h("div", {}, a.text),
-        h("div", { class: "meta" }, a.owner, a.overdue ? badge("overdue", "bad") : a.due ? badge(`due ${a.due}`, "warn") : null,
-          h("a", { href: "#", onclick: (e) => (e.preventDefault(), openNote(a.note_id)) }, a.title))))),
-    sec("Recent calls", b.recent_calls, (cl) =>
-      h("div", { class: "item" }, h("div", { class: "main" },
-        h("div", { class: "title", onclick: () => openNote(cl.note_id) }, cl.title),
-        h("div", { class: "meta" }, fmtDate(cl.date), extLink(cl.url)),
-        cl.summary && h("div", { class: "excerpt" }, cl.summary)))),
-    sec("Past decisions", b.decisions, (d) =>
-      h("div", { class: "item" }, h("div", { class: "main" }, h("div", {}, d.text), h("div", { class: "meta" }, fmtDate(d.date), d.title)))),
-    sec("Most relevant frameworks & offers", b.relevant_frameworks_and_offers, (r) =>
-      h("div", { class: "item" }, h("div", { class: "main" },
-        h("div", { class: "title", onclick: () => r.note_id && openNote(r.note_id) }, r.name),
-        h("div", { class: "meta" }, badge(r.kind), badge(`${Math.round(r.similarity * 100)}% match`, "neutral"), r.price_range),
-        r.use_when && h("div", { class: "excerpt" }, `Use when: ${r.use_when}`)))),
-  );
+let calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+function renderCalendar(box, tasks, reload) {
+  const first = new Date(calMonth);
+  const start = addDays(-((first.getDay() + 6) % 7), first); // Monday on/before the 1st
+  const byDay = new Map();
+  for (const t of tasks) if (t.due_date) (byDay.get(t.due_date) ?? byDay.set(t.due_date, []).get(t.due_date)).push(t);
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(i, start);
+    const key = isoDay(d);
+    const items = byDay.get(key) ?? [];
+    cells.push(h("div", {
+      class: `cal-cell${d.getMonth() !== first.getMonth() ? " other" : ""}${key === today() ? " today" : ""}`,
+      ondragover: (e) => e.preventDefault(),
+      ondrop: async (e) => {
+        e.preventDefault();
+        const id = e.dataTransfer.getData("text/plain");
+        if (!id) return;
+        const { error } = await sb.from("tasks").update({ due_date: key }).eq("id", id);
+        if (error) toast(error.message);
+        reload();
+      },
+      ondblclick: (e) => e.target.classList.contains("cal-cell") && taskEditor(null, { due_date: key }, reload),
+    },
+    h("div", { class: "cal-day" }, d.getDate()),
+    items.map((t) => h("div", {
+      class: `cal-task${t.status === "done" ? " done" : ""}${t.status !== "done" && key < today() ? " overdue" : ""}`,
+      draggable: "true",
+      title: t.title,
+      ondragstart: (e) => e.dataTransfer.setData("text/plain", t.id),
+      onclick: () => taskEditor(t, {}, reload),
+    }, t.title))));
+  }
+  const nav = (n) => () => {
+    calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1);
+    renderCalendar(box, tasks, reload);
+  };
+  const undated = tasks.filter((t) => !t.due_date).length;
+  fill(box,
+    h("div", { class: "cal-nav" },
+      h("button", { class: "ghost small-btn", onclick: nav(-1) }, "‹"),
+      h("strong", {}, calMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })),
+      h("button", { class: "ghost small-btn", onclick: nav(1) }, "›"),
+      h("button", { class: "ghost small-btn", onclick: () => ((calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1)), renderCalendar(box, tasks, reload)) }, "Today"),
+      h("span", { class: "muted small" }, undated ? `${undated} task(s) without a due date are not shown · double-click a day to add` : "double-click a day to add a task")),
+    h("div", { class: "cal-grid" }, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => h("div", { class: "cal-head" }, d)), cells));
 }
 
-// ---------- library ----------
-async function loadLibrary() {
-  fill($("#frameworks"), loading());
-  fill($("#offers"), loading());
-  const [fw, of] = await Promise.all([
-    sb.from("v_frameworks_library").select("*"),
-    sb.from("offers").select("id, name, description, price_range, ideal_client, note_id").order("name"),
+function renderList(box, tasks, reload) {
+  const sorted = [...tasks].sort((a, b) =>
+    (a.status === "done") - (b.status === "done") || (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999") || a.position - b.position);
+  fill(box, sorted.length
+    ? h("div", { class: "list" }, sorted.map((t) =>
+      h("div", { class: "item" },
+        h("input", {
+          type: "checkbox",
+          checked: t.status === "done",
+          title: "Done",
+          onchange: (e) => moveTask(t.id, e.target.checked ? "done" : "todo", null, reload),
+        }),
+        h("div", { class: "main clickable", onclick: () => taskEditor(t, {}, reload) },
+          h("div", { class: `title${t.status === "done" ? " struck" : ""}` }, t.title),
+          h("div", { class: "meta" }, badge(STATUSES.find((s) => s[0] === t.status)[1], "neutral"),
+            t.due_date && badge(fmtDate(t.due_date), t.status !== "done" && t.due_date < today() ? "bad" : "warn"),
+            clientName(t.client_id) && badge(clientName(t.client_id)), projectName(t.project_id) && badge(projectName(t.project_id), "neutral")),
+          t.description && h("div", { class: "excerpt clamp" }, t.description)))))
+    : empty("No tasks match."));
+}
+
+function taskEditor(t, defaults, reload) {
+  const v = { status: "todo", ...defaults, ...(t ?? {}) };
+  const clientSel = select("te-client", clientOptions(), v.client_id);
+  const projectSel = select("te-project", projectOptions(v.client_id), v.project_id);
+  clientSel.addEventListener("change", () => {
+    const cur = projectSel.value;
+    fill(projectSel, projectOptions(clientSel.value).map(([id, n]) => h("option", { value: id }, n)));
+    projectSel.value = projectOptions(clientSel.value).some(([id]) => id === cur) ? cur : "";
+  });
+  projectSel.addEventListener("change", () => {
+    const p = projects.find((x) => x.id === projectSel.value);
+    if (p?.client_id && !clientSel.value) clientSel.value = p.client_id;
+  });
+  const form = h("form", { class: "stack" },
+    h("h2", {}, t ? "Edit task" : "New task"),
+    field("Title", input("te-title", { required: true, value: v.title ?? "", maxlength: 300 })),
+    h("div", { class: "row" },
+      field("Status", select("te-status", STATUSES, v.status)),
+      field("Due date", input("te-due", { type: "date", value: v.due_date ?? "" }))),
+    h("div", { class: "row" }, field("Client", clientSel, "grow"), field("Project", projectSel, "grow")),
+    field("Description", h("textarea", { id: "te-desc", rows: 5 }, v.description ?? "")),
+    t?.source === "call" && h("p", { class: "muted small" }, "From a call's action items. Marking it done also ticks the item in the call."),
+    h("div", { class: "row" }, h("button", { class: "primary" }, t ? "Save" : "Create task"), h("span", { id: "te-status-msg", class: "muted small" })));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = submitBtn(e);
+    btn.disabled = true;
+    const row = {
+      title: $("#te-title").value.trim(),
+      description: $("#te-desc").value.trim() || null,
+      due_date: $("#te-due").value || null,
+      client_id: clientSel.value || null,
+      project_id: projectSel.value || null,
+    };
+    const status = $("#te-status").value;
+    try {
+      if (t) {
+        must(await sb.from("tasks").update(row).eq("id", t.id));
+        if (status !== t.status) must(await sb.rpc("set_task_status", { p_task_id: t.id, p_status: status }));
+      } else {
+        must(await sb.from("tasks").insert({ ...row, status, completed_at: status === "done" ? new Date().toISOString() : null }));
+      }
+      toast(t ? "Task saved" : "Task created");
+      closeDrawer();
+      reload();
+    } catch (err) {
+      btn.disabled = false;
+      $("#te-status-msg").textContent = err.message;
+    }
+  });
+  openDrawer(form);
+  $("#te-title").focus();
+}
+
+let taskView = "board";
+let tasksCache = [];
+bindSeg($("#task-view"), (v) => {
+  taskView = v;
+  renderTasksTab();
+});
+for (const id of ["#task-f-client", "#task-f-project", "#task-f-done"]) $(id).addEventListener("change", renderTasksTab);
+$("#new-task").addEventListener("click", () => taskEditor(null, { client_id: $("#task-f-client").value || null, project_id: $("#task-f-project").value || null }, loadTasksTab));
+
+function renderTasksTab() {
+  const c = $("#task-f-client").value;
+  const p = $("#task-f-project").value;
+  const showDone = $("#task-f-done").checked;
+  const list = tasksCache.filter((t) => (!c || t.client_id === c) && (!p || t.project_id === p));
+  const box = $("#tasks-view");
+  if (taskView === "calendar") renderCalendar(box, showDone ? list : list.filter((t) => t.status !== "done"), loadTasksTab);
+  else if (taskView === "list") renderList(box, showDone ? list : list.filter((t) => t.status !== "done"), loadTasksTab);
+  else renderBoard(box, showDone ? list : list.filter((t) => t.status !== "done" || (t.completed_at && new Date(t.completed_at) > addDays(-7))), loadTasksTab);
+}
+
+async function loadTasksTab() {
+  fill($("#tasks-view"), loading());
+  const [tasks, items] = await Promise.all([
+    sb.from("tasks").select("*").order("position"),
+    sb.from("v_open_action_items").select("*").eq("is_mine", false).limit(100),
+    loadProjects(),
   ]);
-  const fws = must(fw);
-  fill(
-    $("#frameworks"),
-    fws.length
-      ? fws.map((f) =>
-        h("div", { class: "item" }, h("div", { class: "main" },
-          h("div", { class: "title", onclick: () => f.note_id && openNote(f.note_id) }, f.name),
-          h("div", { class: "meta" }, `used ${f.usage_count}×`, f.last_used && `last ${fmtDate(f.last_used)}`,
-            (f.linked_offers ?? []).map((o) => badge(o.name))),
-          f.use_when && h("div", { class: "excerpt" }, `Use when: ${f.use_when}`))))
-      : empty("No frameworks yet. Capture one with type “Framework”."),
-  );
-  const ofs = must(of);
-  fill(
-    $("#offers"),
-    ofs.length
-      ? ofs.map((o) =>
-        h("div", { class: "item" }, h("div", { class: "main" },
-          h("div", { class: "title", onclick: () => o.note_id && openNote(o.note_id) }, o.name),
-          h("div", { class: "meta" }, o.price_range && badge(o.price_range, "neutral")),
-          o.ideal_client && h("div", { class: "excerpt" }, `Ideal client: ${o.ideal_client}`))))
-      : empty("No offers yet. Capture one with type “Offer”."),
-  );
+  tasksCache = must(tasks);
+  renderTasksTab();
+  const others = must(items);
+  $("#others-head").textContent = `Action items owned by others (${others.length})`;
+  $("#others-wrap").hidden = !others.length;
+  fill($("#others-items"), others.map((a) =>
+    h("div", { class: "item" }, h("div", { class: "main" },
+      h("div", {}, a.text),
+      h("div", { class: "meta" }, a.owner && h("span", {}, a.owner),
+        a.due_date ? badge(`due ${fmtDate(a.due_date)}`, a.overdue ? "bad" : "warn") : a.due_raw ? badge(a.due_raw, "neutral") : null,
+        a.client_name && badge(a.client_name),
+        a.note_title && link(a.note_title, () => openNote(a.note_id)),
+        a.source_url && extLink(a.source_url, "▶ recording"))))));
 }
 
-// ---------- capture ----------
+// ---------- calls ----------
+async function loadCalls() {
+  if (!$("#cap-date").value) $("#cap-date").value = today();
+  fill($("#calls-upcoming"), loading());
+  fill($("#calls-previous"), loading());
+  const [up, calls, callNotes] = await Promise.all([
+    sb.from("scheduled_calls").select("*").eq("status", "scheduled").gte("starts_at", new Date(Date.now() - 3 * 3600e3).toISOString()).order("starts_at"),
+    sb.from("calls").select("id, call_date, attendees, client_id, note_id, notes(title, summary), sources(url, occurred_at)").order("call_date", { ascending: false }).limit(100),
+    sb.from("notes").select("id, title, summary, note_date, client_id, sources!inner(type, url)").in("sources.type", ["call", "meeting_note"])
+      .order("note_date", { ascending: false }).limit(200),
+  ]);
+  const ups = must(up);
+  fill($("#calls-upcoming"), ups.length ? ups.map((s) => scheduledItem(s, loadCalls)) : empty("Nothing scheduled. Use “+ Schedule a call”."));
+  const cs = must(calls);
+  const callNoteIds = new Set(cs.map((c) => c.note_id));
+  const otherNotes = must(callNotes).filter((n) => !callNoteIds.has(n.id));
+  $("#calls-count").textContent = `${cs.length} recorded call(s) · ${otherNotes.length} other call note(s)`;
+  fill($("#calls-previous"),
+    cs.length ? cs.map((c) =>
+      h("div", { class: "item" }, h("div", { class: "main" },
+        h("div", { class: "title", onclick: () => openNote(c.note_id) }, c.notes?.title ?? "Call"),
+        h("div", { class: "meta" }, fmtDate(c.sources?.occurred_at ?? c.call_date), badge("call", "neutral"), clientName(c.client_id) && badge(clientName(c.client_id)),
+          extLink(c.sources?.url, "▶ recording")),
+        c.attendees?.length ? h("div", { class: "meta" }, "With: ", c.attendees.map((a) => a.name || a.email).filter(Boolean).join(", ")) : null,
+        c.notes?.summary && h("div", { class: "excerpt clamp" }, c.notes.summary))))
+      : empty("No recorded calls yet."),
+    otherNotes.length ? [h("h3", { class: "sub" }, "Other call & meeting notes"),
+      otherNotes.map((n) => noteItem({ ...n, source_type: n.sources?.type }))] : null);
+}
+
+$("#new-call").addEventListener("click", () => scheduleForm(null, loadCalls));
+
+function scheduleForm(s, reload) {
+  const v = s ?? { duration_min: 30 };
+  const local = v.starts_at ? (() => {
+    const d = new Date(v.starts_at);
+    return `${isoDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  })() : "";
+  const form = h("form", { class: "stack" },
+    h("h2", {}, s ? "Edit scheduled call" : "Schedule a call"),
+    field("Title", input("sc-title", { required: true, value: v.title ?? "", placeholder: "e.g. Northwind pricing follow-up" })),
+    h("div", { class: "row" },
+      field("Starts", input("sc-start", { type: "datetime-local", required: true, value: local })),
+      field("Minutes", input("sc-dur", { type: "number", min: 5, max: 600, value: v.duration_min }))),
+    field("Client", select("sc-client", clientOptions(), v.client_id)),
+    field("Meeting link", input("sc-url", { type: "url", value: v.meeting_url ?? "", placeholder: "https://…" })),
+    field("Agenda", h("textarea", { id: "sc-agenda", rows: 4 }, v.agenda ?? "")),
+    h("p", { class: "muted small" }, "When the recording arrives (same client, within ±3 hours) this call is marked done and linked automatically."),
+    h("div", { class: "row" }, h("button", { class: "primary" }, "Save"), h("span", { id: "sc-msg", class: "muted small" })));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = submitBtn(e);
+    btn.disabled = true;
+    const row = {
+      title: $("#sc-title").value.trim(),
+      starts_at: new Date($("#sc-start").value).toISOString(),
+      duration_min: Number($("#sc-dur").value) || 30,
+      client_id: $("#sc-client").value || null,
+      meeting_url: $("#sc-url").value.trim() || null,
+      agenda: $("#sc-agenda").value.trim() || null,
+    };
+    try {
+      must(s ? await sb.from("scheduled_calls").update(row).eq("id", s.id) : await sb.from("scheduled_calls").insert(row));
+      toast("Call saved");
+      closeDrawer();
+      reload();
+    } catch (err) {
+      btn.disabled = false;
+      $("#sc-msg").textContent = err.message;
+    }
+  });
+  openDrawer(form);
+}
+
 $("#capture-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const btn = e.submitter ?? e.target.querySelector("button[type=submit], button:not([type])");
+  const btn = submitBtn(e);
   const status = $("#cap-status");
   btn.disabled = true;
   status.textContent = "Saving…";
@@ -596,7 +828,8 @@ $("#capture-form").addEventListener("submit", async (e) => {
       $("#cap-content").value = "";
       $("#cap-title").value = "";
       $("#cap-url").value = "";
-      loadClients();
+      await loadClients();
+      loadCalls();
     }
   } catch (err) {
     status.textContent = friendly(err.message);
@@ -604,5 +837,360 @@ $("#capture-form").addEventListener("submit", async (e) => {
     btn.disabled = false;
   }
 });
+
+// ---------- notes tab ----------
+let notesSub = "notes";
+bindSeg($("#notes-sub"), (v) => {
+  notesSub = v;
+  loadNotesTab();
+});
+$("#notes-filter").addEventListener("change", () => loadNotesList());
+$("#notes-filter").addEventListener("submit", (e) => (e.preventDefault(), loadNotesList()));
+
+async function loadNotesTab() {
+  setSeg($("#notes-sub"), notesSub);
+  for (const p of ["notes", "attention", "digests"]) $(`#notes-pane-${p}`).hidden = p !== notesSub;
+  if (notesSub === "attention") return loadAttention();
+  if (notesSub === "digests") return loadDigests();
+  const tagSel = $("#nf-tag");
+  if (tagSel.options.length <= 1) {
+    const tags = must(await sb.from("tags").select("id, name, kind").order("kind").order("name"));
+    fill(tagSel, h("option", { value: "" }, "All tags"), tags.map((t) => h("option", { value: t.id }, `${t.kind}: ${t.name}`)));
+  }
+  return loadNotesList();
+}
+
+async function loadNotesList() {
+  const out = $("#notes-list");
+  fill(out, loading());
+  let q = sb.from("notes").select("id, title, summary, note_date, client_id, sources!inner(type, url), note_tags(tags(name, kind))")
+    .order("note_date", { ascending: false }).limit(300);
+  const c = $("#nf-client").value, t = $("#nf-type").value, tag = $("#nf-tag").value, from = $("#nf-from").value, to = $("#nf-to").value;
+  if (c) q = q.eq("client_id", c);
+  if (t) q = q.eq("sources.type", t);
+  if (from) q = q.gte("note_date", from);
+  if (to) q = q.lte("note_date", to);
+  if (tag) {
+    const ids = must(await sb.from("note_tags").select("note_id").eq("tag_id", tag)).map((r) => r.note_id);
+    q = q.in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
+  }
+  const rows = must(await q);
+  $("#notes-count").textContent = `${rows.length} note(s)`;
+  fill(out, rows.length
+    ? rows.map((n) => noteItem({
+      ...n, source_type: n.sources?.type,
+      tags: (n.note_tags ?? []).filter((x) => x.tags?.kind === "topic").map((x) => x.tags.name),
+    }))
+    : empty("No notes match these filters."));
+}
+
+async function loadAttention() {
+  fill($("#attention-list"), loading());
+  const att = must(await sb.from("v_untagged_or_stale").select("*"));
+  fill($("#attention-list"), att.length ? att.map((n) => attentionItem(n, loadAttention)) : empty("Everything is tagged and indexed."));
+}
+
+async function loadDigests() {
+  fill($("#digests-list"), loading());
+  const dg = must(await sb.from("digests").select("*").order("period_start", { ascending: false }).limit(200));
+  fill($("#digests-list"), dg.length ? dg.map(digestItem) : empty("No digests yet."));
+}
+
+// ---------- ask ----------
+$("#ask-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const out = $("#ask-result");
+  const btn = submitBtn(e);
+  btn.disabled = true;
+  fill(out, h("div", { class: "card" }, h("div", { class: "spinner" }, "Thinking… (searching your notes, then asking Claude)")));
+  const body = { question: $("#ask-q").value.trim() };
+  if ($("#ask-client").value) body.client_id = $("#ask-client").value;
+  try {
+    const r = await invoke("ask", body);
+    const byRef = new Map((r.citations ?? []).map((c) => [c.ref, c]));
+    // Render the answer as text, turning [n] markers into buttons that open the cited note.
+    const parts = (r.answer ?? "").split(/(\[\d+\])/g).map((p) => {
+      const m = p.match(/^\[(\d+)\]$/);
+      if (m && byRef.has(Number(m[1]))) {
+        const c = byRef.get(Number(m[1]));
+        return h("button", { class: "cite", title: c.title, onclick: () => openNote(c.note_id) }, m[1]);
+      }
+      return p;
+    });
+    fill(out,
+      h("div", { class: "card" },
+        h("div", { class: "answer" }, parts),
+        r.citations?.length
+          ? h("div", { class: "section" }, h("h3", {}, "Sources"),
+            h("div", { class: "list" }, r.citations.map((c) =>
+              h("div", { class: "item" },
+                h("span", { class: "cite" }, c.ref),
+                h("div", { class: "main" },
+                  h("div", { class: "title", onclick: () => openNote(c.note_id) }, c.title),
+                  h("div", { class: "meta" }, fmtDate(c.date), typeBadge(c.source_type), extLink(c.url)))))))
+          : null));
+  } catch (err) {
+    fill(out, h("div", { class: "notice" }, friendly(err.message)));
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ---------- clients + projects ----------
+async function loadClientsTab() {
+  await Promise.all([loadClients(), loadProjects()]);
+  fill($("#client-list"),
+    clients.length
+      ? clients.map((c) =>
+        h("div", { class: "item" },
+          h("div", { class: "main" },
+            h("div", { class: "title", onclick: () => showClient(c.id) }, c.name),
+            h("div", { class: "meta" }, c.company, badge(c.status, c.status === "active" ? "ok" : "neutral"),
+              projects.some((p) => p.client_id === c.id) && badge(`${projects.filter((p) => p.client_id === c.id).length} project(s)`, "neutral")))))
+      : empty("No clients yet. They're created when you record a note with a client name."));
+}
+
+async function runBrief(box, clientId, withAi) {
+  fill(box, h("div", { class: "spinner" }, withAi ? "Building brief (data + AI summary)…" : "Building brief…"));
+  try {
+    renderBrief(box, await invoke("pre-call-brief", { client_id: clientId, include_brief: withAi }));
+  } catch (err) {
+    fill(box, h("div", { class: "notice" }, friendly(err.message)));
+  }
+}
+
+function briefInDrawer(clientId, title) {
+  const box = h("div", {});
+  openDrawer(h("h2", {}, `Pre-call brief: ${clientName(clientId) ?? ""}`), title && h("div", { class: "muted" }, title), box);
+  runBrief(box, clientId, true);
+}
+
+async function showClient(id) {
+  const c = clients.find((x) => x.id === id);
+  const box = $("#client-detail");
+  const briefBox = h("div", {});
+  const timeline = h("div", { class: "list" }, loading());
+  const projBox = h("div", { class: "list" });
+  const aiChk = h("input", { type: "checkbox", id: "brief-ai", checked: true });
+  const reloadClient = async () => {
+    await loadProjects();
+    renderProjects();
+  };
+  const renderProjects = async () => {
+    const ps = projects.filter((p) => p.client_id === id);
+    const counts = ps.length ? must(await sb.from("tasks").select("project_id, status").in("project_id", ps.map((p) => p.id))) : [];
+    fill(projBox, ps.length
+      ? ps.map((p) => {
+        const pt = counts.filter((t) => t.project_id === p.id);
+        const open = pt.filter((t) => t.status !== "done").length;
+        return h("div", { class: "item" }, h("div", { class: "main" },
+          h("div", { class: "title", onclick: () => projectForm(p, id, reloadClient) }, p.name),
+          h("div", { class: "meta" }, badge(p.status, p.status === "active" ? "ok" : "neutral"),
+            (p.start_date || p.end_date) && `${fmtDate(p.start_date) || "…"} → ${fmtDate(p.end_date) || "…"}`,
+            `${open} open / ${pt.length} task(s)`,
+            link("Tasks", () => {
+              $("#task-f-client").value = "";
+              $("#task-f-project").value = p.id;
+              showTab("tasks");
+            })),
+          p.description && h("div", { class: "excerpt clamp" }, p.description)));
+      })
+      : empty("No projects for this client."));
+  };
+  fill(box,
+    h("h2", {}, c.name),
+    h("div", { class: "meta" }, c.company, c.industry, badge(c.status, c.status === "active" ? "ok" : "neutral")),
+    c.notes && h("p", { class: "muted" }, c.notes),
+    h("div", { class: "row" },
+      h("button", { class: "primary", onclick: async (e) => {
+        e.target.disabled = true;
+        await runBrief(briefBox, id, aiChk.checked);
+        e.target.disabled = false;
+      } }, "Pre-call brief"),
+      h("label", { class: "check" }, aiChk, " Include AI summary")),
+    briefBox,
+    h("div", { class: "section" },
+      h("div", { class: "card-head" }, h("h3", {}, "Projects"), h("button", { class: "ghost small-btn", onclick: () => projectForm(null, id, reloadClient) }, "+ New project")),
+      projBox),
+    h("div", { class: "section" }, h("h3", {}, "Timeline"), timeline));
+  renderProjects();
+  const rows = must(await sb.from("v_client_timeline").select("*").eq("client_id", id).limit(100));
+  fill(timeline,
+    rows.length
+      ? rows.map((r) =>
+        h("div", { class: "item" },
+          h("div", { class: "main" },
+            h("div", { class: "title", onclick: () => r.note_id && openNote(r.note_id) }, r.title),
+            h("div", { class: "meta" }, fmtDate(r.event_date), badge(r.event_type === "framework_applied" ? "framework applied" : r.source_type, "neutral"), extLink(r.source_url)),
+            r.summary && h("div", { class: "excerpt clamp" }, r.summary))))
+      : empty("Nothing yet for this client."));
+}
+
+function projectForm(p, clientId, reload) {
+  const v = p ?? { status: "active", client_id: clientId };
+  const form = h("form", { class: "stack" },
+    h("h2", {}, p ? "Edit project" : "New project"),
+    field("Name", input("pf-name", { required: true, value: v.name ?? "" })),
+    h("div", { class: "row" },
+      field("Client", select("pf-client", clientOptions(), v.client_id), "grow"),
+      field("Status", select("pf-status", [["active", "Active"], ["paused", "Paused"], ["done", "Done"]], v.status))),
+    h("div", { class: "row" },
+      field("Start", input("pf-start", { type: "date", value: v.start_date ?? "" })),
+      field("End", input("pf-end", { type: "date", value: v.end_date ?? "" }))),
+    field("Description", h("textarea", { id: "pf-desc", rows: 4 }, v.description ?? "")),
+    h("div", { class: "row" }, h("button", { class: "primary" }, "Save"), h("span", { id: "pf-msg", class: "muted small" })));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = submitBtn(e);
+    btn.disabled = true;
+    const row = {
+      name: $("#pf-name").value.trim(),
+      client_id: $("#pf-client").value || null,
+      status: $("#pf-status").value,
+      start_date: $("#pf-start").value || null,
+      end_date: $("#pf-end").value || null,
+      description: $("#pf-desc").value.trim() || null,
+    };
+    try {
+      must(p ? await sb.from("projects").update(row).eq("id", p.id) : await sb.from("projects").insert(row));
+      toast("Project saved");
+      closeDrawer();
+      await loadProjects();
+      reload();
+    } catch (err) {
+      btn.disabled = false;
+      $("#pf-msg").textContent = err.message;
+    }
+  });
+  openDrawer(form);
+}
+
+function renderBrief(box, b) {
+  const sec = (title, items, render) =>
+    h("div", { class: "section" }, h("h3", {}, title), items?.length ? h("div", { class: "list" }, items.map(render)) : empty("None."));
+  fill(box,
+    b.brief?.text && h("div", { class: "section card" }, h("h3", {}, "AI brief"), h("div", { class: "answer" }, b.brief.text)),
+    b.brief_note && h("div", { class: "notice" }, friendly(b.brief_note), " The data below is complete."),
+    sec("Open action items", b.open_action_items, (a) =>
+      h("div", { class: "item" }, h("div", { class: "main" }, h("div", {}, a.text),
+        h("div", { class: "meta" }, a.owner, a.overdue ? badge("overdue", "bad") : a.due ? badge(`due ${a.due}`, "warn") : null,
+          link(a.title, () => openNote(a.note_id)))))),
+    sec("Recent calls", b.recent_calls, (cl) =>
+      h("div", { class: "item" }, h("div", { class: "main" },
+        h("div", { class: "title", onclick: () => openNote(cl.note_id) }, cl.title),
+        h("div", { class: "meta" }, fmtDate(cl.date), extLink(cl.url)),
+        cl.summary && h("div", { class: "excerpt" }, cl.summary)))),
+    sec("Past decisions", b.decisions, (d) =>
+      h("div", { class: "item" }, h("div", { class: "main" }, h("div", {}, d.text), h("div", { class: "meta" }, fmtDate(d.date), d.title)))),
+    sec("Most relevant frameworks & offers", b.relevant_frameworks_and_offers, (r) =>
+      h("div", { class: "item" }, h("div", { class: "main" },
+        h("div", { class: "title", onclick: () => r.note_id && openNote(r.note_id) }, r.name),
+        h("div", { class: "meta" }, badge(r.kind), badge(`${Math.round(r.similarity * 100)}% match`, "neutral"), r.price_range),
+        r.use_when && h("div", { class: "excerpt" }, `Use when: ${r.use_when}`)))));
+}
+
+// ---------- library ----------
+let offersCache = [];
+async function loadLibrary() {
+  fill($("#frameworks"), loading());
+  fill($("#offers"), loading());
+  const [fw, of] = await Promise.all([
+    sb.from("frameworks").select("id, name, description, use_when, body, note_id, framework_offers(offer_id)").order("name"),
+    sb.from("offers").select("id, name, description, price_range, ideal_client, deliverables, note_id").order("name"),
+  ]);
+  const usage = new Map(must(await sb.from("v_frameworks_library").select("framework_id, usage_count, last_used")).map((u) => [u.framework_id, u]));
+  const fws = must(fw);
+  offersCache = must(of);
+  const offerName = (id) => offersCache.find((o) => o.id === id)?.name;
+  fill($("#frameworks"),
+    fws.length
+      ? fws.map((f) =>
+        h("div", { class: "item" },
+          h("button", { class: "ghost small-btn", onclick: () => libraryForm("framework", f) }, "Edit"),
+          h("div", { class: "main" },
+            h("div", { class: "title", onclick: () => f.note_id && openNote(f.note_id) }, f.name),
+            h("div", { class: "meta" }, `used ${usage.get(f.id)?.usage_count ?? 0}×`, usage.get(f.id)?.last_used && `last ${fmtDate(usage.get(f.id).last_used)}`,
+              (f.framework_offers ?? []).map((x) => badge(offerName(x.offer_id)))),
+            f.use_when && h("div", { class: "excerpt" }, `Use when: ${f.use_when}`))))
+      : empty("No frameworks yet. Use “+ Add framework”."));
+  fill($("#offers"),
+    offersCache.length
+      ? offersCache.map((o) =>
+        h("div", { class: "item" },
+          h("button", { class: "ghost small-btn", onclick: () => libraryForm("offer", o) }, "Edit"),
+          h("div", { class: "main" },
+            h("div", { class: "title", onclick: () => o.note_id && openNote(o.note_id) }, o.name),
+            h("div", { class: "meta" }, o.price_range && badge(o.price_range, "neutral")),
+            o.ideal_client && h("div", { class: "excerpt" }, `Ideal client: ${o.ideal_client}`))))
+      : empty("No offers yet. Use “+ Add offer”."));
+}
+$("#add-framework").addEventListener("click", () => libraryForm("framework", null));
+$("#add-offer").addEventListener("click", () => libraryForm("offer", null));
+
+// Add/edit goes through ingest (secret scan, chunks, embeddings). Edits re-ingest with the item's
+// existing origin + external_id, so the same note/row is updated in place.
+function libraryForm(kind, item) {
+  const isFw = kind === "framework";
+  const v = item ?? {};
+  const linked = new Set((v.framework_offers ?? []).map((x) => x.offer_id));
+  const ta = (id, label, val, rows = 3) => field(label, h("textarea", { id, rows }, val ?? ""));
+  const form = h("form", { class: "stack" },
+    h("h2", {}, `${item ? "Edit" : "Add"} ${kind}`),
+    field("Name", input("lf-name", { required: true, value: v.name ?? "", maxlength: 200 })),
+    ta("lf-desc", "Description", v.description, 3),
+    isFw
+      ? [ta("lf-use", "Use when", v.use_when, 2), ta("lf-body", "Steps / body", v.body, 8),
+        h("fieldset", { class: "multi" }, h("legend", {}, "Linked offers"),
+          offersCache.length
+            ? offersCache.map((o) => h("label", { class: "check" }, h("input", { type: "checkbox", name: "lf-offer", value: o.id, checked: linked.has(o.id) }), ` ${o.name}`))
+            : h("span", { class: "muted small" }, "No offers yet."))]
+      : [field("Price range", input("lf-price", { value: v.price_range ?? "", placeholder: "e.g. €5–10k" })),
+        ta("lf-ideal", "Ideal client", v.ideal_client, 2),
+        ta("lf-deliv", "Deliverables (one per line)", (v.deliverables ?? []).join("\n"), 4)],
+    h("p", { class: "muted small" }, "Saved through ingest: secrets are redacted and the item becomes searchable."),
+    h("div", { class: "row" }, h("button", { class: "primary" }, "Save"), h("span", { id: "lf-msg", class: "muted small" })));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = submitBtn(e);
+    btn.disabled = true;
+    const msg = $("#lf-msg");
+    msg.textContent = "Saving…";
+    const val = (id) => $(id)?.value.trim() ?? "";
+    const name = val("#lf-name");
+    const library = isFw
+      ? { name, description: val("#lf-desc"), use_when: val("#lf-use"), body: val("#lf-body") }
+      : { name, description: val("#lf-desc"), price_range: val("#lf-price"), ideal_client: val("#lf-ideal"),
+        deliverables: val("#lf-deliv").split("\n").map((s) => s.trim()).filter(Boolean) };
+    const content = isFw
+      ? [name, library.description, library.use_when && `Use when: ${library.use_when}`, library.body].filter(Boolean).join("\n\n")
+      : [name, library.description, library.price_range && `Price range: ${library.price_range}`,
+        library.ideal_client && `Ideal client: ${library.ideal_client}`,
+        library.deliverables.length && `Deliverables:\n${library.deliverables.map((d) => `- ${d}`).join("\n")}`].filter(Boolean).join("\n\n");
+    try {
+      let origin = "manual", external_id = `ui-${kind}-${crypto.randomUUID()}`;
+      if (item?.note_id) {
+        const n = must(await sb.from("notes").select("sources(origin, external_id)").eq("id", item.note_id).single());
+        if (n.sources?.external_id) ({ origin, external_id } = n.sources);
+      }
+      const r = await invoke("ingest", { type: kind, origin, external_id, title: name, content, library });
+      if (isFw && r.note_id) {
+        const fwRow = must(await sb.from("frameworks").select("id").eq("note_id", r.note_id).single());
+        const want = new Set([...form.querySelectorAll("input[name=lf-offer]:checked")].map((x) => x.value));
+        const have = new Set(must(await sb.from("framework_offers").select("offer_id").eq("framework_id", fwRow.id)).map((x) => x.offer_id));
+        const add = [...want].filter((x) => !have.has(x)).map((offer_id) => ({ framework_id: fwRow.id, offer_id }));
+        const remove = [...have].filter((x) => !want.has(x));
+        if (add.length) must(await sb.from("framework_offers").insert(add));
+        if (remove.length) must(await sb.from("framework_offers").delete().eq("framework_id", fwRow.id).in("offer_id", remove));
+      }
+      toast(r.status === "duplicate" ? "No changes to save" : `${isFw ? "Framework" : "Offer"} saved`);
+      closeDrawer();
+      loadLibrary();
+    } catch (err) {
+      btn.disabled = false;
+      msg.textContent = friendly(err.message);
+    }
+  });
+  openDrawer(form);
+}
 
 boot();

@@ -1,6 +1,6 @@
 // POST /functions/v1/ingest[?adapter=generic|fathom|notion][&defer_tagging=true]
 // Header: x-ingest-secret: <INGEST_SHARED_SECRET>   (or a signed-in user's JWT for the generic adapter)
-// Body (generic): { type, origin?, external_id?, title?, content, url?, client?, occurred_at? }
+// Body (generic): { type, origin?, external_id?, title?, content, url?, client?, occurred_at?, library? }
 //
 // Pipeline: auth -> validate -> SECRET SCAN + REDACT -> dedup -> source -> note -> (call/framework/offer row)
 //           -> system tags (source + date) -> chunks -> embed-worker (gte-small, batched) + auto-tag in background.
@@ -68,14 +68,40 @@ async function resolveClient(db: Db, client: IngestPayload["client"]): Promise<{
   return { id: created.id, created: true };
 }
 
-/** Frameworks / offers also get a row in their own table, linked to the searchable note. */
-async function upsertLibraryRow(db: Db, type: string, noteId: string, title: string, content: string) {
+/** Frameworks / offers also get a row in their own table, linked to the searchable note.
+ *  Structured fields come from payload.library (secret-scanned here); otherwise they're derived from the note. */
+async function upsertLibraryRow(
+  db: Db,
+  type: string,
+  noteId: string,
+  title: string,
+  content: string,
+  library: IngestPayload["library"],
+) {
   const table = type === "framework" ? "frameworks" : type === "offer" ? "offers" : null;
   if (!table) return;
+  const clean = (v: unknown, max = 5000) =>
+    typeof v === "string" && v.trim() ? scanAndRedact(v).text.trim().slice(0, max) : null;
+  const lib = library ?? {};
+  const name = clean(lib.name, 300) ?? title;
   const { data } = await db.from(table).select("id").eq("note_id", noteId).maybeSingle();
-  const row = table === "frameworks"
-    ? { name: title, description: content.slice(0, 500), body: content, note_id: noteId }
-    : { name: title, description: content, note_id: noteId };
+  const row: Record<string, unknown> = table === "frameworks"
+    ? {
+      name,
+      description: clean(lib.description) ?? content.slice(0, 500),
+      use_when: clean(lib.use_when),
+      body: clean(lib.body, 200_000) ?? content,
+      note_id: noteId,
+    }
+    : {
+      name,
+      description: clean(lib.description) ?? content,
+      price_range: clean(lib.price_range, 300),
+      ideal_client: clean(lib.ideal_client),
+      deliverables: (Array.isArray(lib.deliverables) ? lib.deliverables : [])
+        .map((d) => clean(d, 500)).filter((d): d is string => !!d),
+      note_id: noteId,
+    };
   const res = data ? await db.from(table).update(row).eq("id", data.id) : await db.from(table).insert(row);
   if (res.error) throw res.error;
 }
@@ -119,6 +145,18 @@ Deno.serve(async (req) => {
 
   const origin = (payload.origin ?? (adapterName === "generic" ? "webhook" : adapterName)).toLowerCase();
   const externalId = payload.external_id ? String(payload.external_id).slice(0, 300) : null;
+
+  // Notes are personal: skip recorded meetings you weren't in (e.g. a teammate's Fathom recording).
+  if (adapterName === "fathom" && payload.call_meta?.attendees?.length) {
+    const { data: mine, error: aErr } = await db.rpc("is_owner_attendee", { p_attendees: payload.call_meta.attendees });
+    if (!aErr && mine === false) {
+      await logEvent(db, "info", "skipped_not_attendee", { adapter: adapterName, attendees: payload.call_meta.attendees.length }, {
+        origin,
+        external_id: externalId,
+      });
+      return json(200, { status: "skipped", reason: "not_attendee" });
+    }
+  }
 
   try {
     // 1) SECRET SCAN: nothing below this line ever sees the raw text.
@@ -274,7 +312,7 @@ Deno.serve(async (req) => {
     const fb = fallbackSummary(title, content);
     if (fb) await db.from("notes").update({ summary: fb }).eq("id", noteId).is("summary", null);
 
-    await upsertLibraryRow(db, payload.type, noteId, title, content);
+    await upsertLibraryRow(db, payload.type, noteId, title, content, payload.library);
     await applySystemTags(db, noteId, payload.type, origin, noteDate);
 
     // 5) Chunks now (cheap, keyword-searchable at once); embeddings are filled by the embed-worker
