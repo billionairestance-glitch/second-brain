@@ -1,5 +1,5 @@
 // POST /functions/v1/embed-worker      Body: { "hop"?: number }
-// Auth: x-internal-secret (pg_net / cron) or x-ingest-secret.
+// Auth: verify_jwt = false; x-internal-secret (pg_net / cron, self-chaining) or x-ingest-secret, constant-time.
 //
 // Embeds pending chunks (embedding is null) in small batches. Edge Functions have a per-request
 // CPU budget and gte-small inference is CPU-heavy, so each invocation embeds for ~0.9 s and, if

@@ -6,7 +6,7 @@
   <meta name="referrer" content="no-referrer" />
   <title>Second Brain</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=20261203" />
 </head>
 <body>
   <!-- Sign-in -->
@@ -42,8 +42,12 @@
         <div id="stats" class="stats"></div>
         <div class="grid two">
           <div class="card">
-            <div class="card-head"><h2>Open action items</h2></div>
+            <div class="card-head"><h2>My open action items</h2></div>
             <div id="action-items" class="list"></div>
+            <details id="others-wrap" class="others">
+              <summary id="others-head">Owned by others</summary>
+              <div id="others-items" class="list"></div>
+            </details>
           </div>
           <div class="card">
             <div class="card-head"><h2>Recent notes</h2><span class="muted small">last 30 days</span></div>
@@ -134,6 +138,6 @@
   </aside>
 
   <div id="toast" class="toast" hidden></div>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=20261203"></script>
 </body>
 </html>

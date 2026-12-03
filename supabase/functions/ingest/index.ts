@@ -7,6 +7,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { AdapterNotConfigured, ADAPTERS, type IngestPayload, SOURCE_TYPES } from "../_shared/adapters.ts";
 import { tagNote } from "../_shared/autotag.ts";
+import { fallbackSummary } from "../_shared/summary.ts";
 import { claudeConfigured } from "../_shared/claude.ts";
 import {
   adminClient,
@@ -268,6 +269,11 @@ Deno.serve(async (req) => {
       const c = await db.from("calls").upsert(callRow, { onConflict: "source_id" });
       if (c.error) throw c.error;
     }
+    // Every note gets a summary: Fathom's (above) or, failing that, a deterministic one from the body.
+    // Auto-tag replaces it with Claude's summary when Claude is available.
+    const fb = fallbackSummary(title, content);
+    if (fb) await db.from("notes").update({ summary: fb }).eq("id", noteId).is("summary", null);
+
     await upsertLibraryRow(db, payload.type, noteId, title, content);
     await applySystemTags(db, noteId, payload.type, origin, noteDate);
 

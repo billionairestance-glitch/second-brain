@@ -8,7 +8,7 @@ source note. Day-to-day usage is in **[SOP.md](SOP.md)**.
 - API: `https://plrxsnpwngduclxmnblz.supabase.co` · Functions: `…/functions/v1/<name>`
 - Embeddings: `gte-small` (384 dims, built into Edge Functions) · LLM: `claude-opus-5-5` (override with `CLAUDE_MODEL`)
 
-## Status (2026-12-02)
+## Status (2026-12-03)
 
 | Area | Verified live |
 |---|---|
@@ -18,7 +18,9 @@ source note. Day-to-day usage is in **[SOP.md](SOP.md)**.
 | Chunking + gte-small embeddings, hybrid / keyword / vector search | ✅ correct note ranked #1 |
 | `pre-call-brief` (data + semantic framework/offer match) | ✅ |
 | `weekly-review`, daily/weekly digests, cron jobs | ✅ |
-| **Claude steps: `auto-tag`, `ask` answer + citation, AI brief/summary** | ⚠️ **not yet verified**: Anthropic account had no API credits. Code paths and error handling are verified; re-run after adding credits (see "Finish verification") |
+| Function auth: JWT on frontend functions, constant-time secrets on machine functions | ✅ every function rejects no/wrong credentials (401) and accepts a valid one |
+| Every note has a summary; open items split into mine vs others (dashboard + digests) | ✅ |
+| **Claude steps: `auto-tag` topic tags, `ask` answer + citation, AI brief/summary** | ⚠️ **blocked by billing**: the Anthropic account has no API credits (re-checked 2026-12-03). Failures are now reported once and clearly (`503`, `reason: no_credits`); re-run after adding credits (see "Finish verification") |
 
 Test data (all fake) is in the database: client *Northwind Advisory*, *Offer Ladder* framework,
 *Growth Sprint* offer, two Northwind call transcripts.
@@ -41,6 +43,8 @@ Run locally: `python -m http.server 5173 --directory web` then open http://local
 `web/config.js` holds only the project URL and the **publishable** key (public by design).
 Only the configured owner can use the functions with a session (`is_brain_owner`), and public
 sign-ups should stay disabled (Dashboard → Authentication → Sign In / Providers).
+The Dashboard counts only **your** open action items; items owned by other people are listed under
+"Owned by others" (see `owner_aliases` below).
 
 ## Deploying changes
 
@@ -62,51 +66,63 @@ sign-ups should stay disabled (Dashboard → Authentication → Sign In / Provid
 | `tags`, `note_tags` | kinds `source` / `date` (code), `topic` (AI), `custom` (you); `added_by` = system/ai/manual |
 | `framework_offers`, `client_frameworks` | links (usage counts) |
 | `ingest_log` | audit: ingested, duplicate_skipped, secret_redacted(_db), errors, job runs. Never secret values |
-| `digests` | daily (nightly job) and weekly (weekly-review) summaries |
+| `digests` | daily (nightly job) and weekly (weekly-review) summaries; count only your open items, others separately |
+| `owner_aliases` | names that mean "me" as an action-item owner (`me`, `Billionaire Stance`, `Consultant (me)`); add rows for other spellings |
 
-**Views** (security invoker): `v_recent_notes`, `v_client_timeline`, `v_open_action_items`,
-`v_frameworks_library`, `v_untagged_or_stale`.
+**Views** (security invoker): `v_recent_notes`, `v_client_timeline`, `v_open_action_items` (with
+`owner_scope` = `mine` | `others` and `is_mine`; *mine* = owner in `owner_aliases`, an `internal` attendee of
+that call, or no owner), `v_frameworks_library`, `v_untagged_or_stale`.
 
 **RPCs:** `hybrid_search`, `match_chunks`, `client_brief_data`, `weekly_review_data`,
-`notes_needing_work`, `set_action_item_done`, `try_date`, `upsert_daily_digest` (service role),
-`verify_internal_secret` (service role).
+`notes_needing_work`, `set_action_item_done`, `try_date`, `action_owner_scope`, `upsert_daily_digest`
+(service role), `internal_secret_digest` (service role).
 
 ## Edge Functions
 
-All deployed with `verify_jwt = false` because each does its own auth: `x-ingest-secret` header,
-the Vault-backed `x-internal-secret` (cron), or, where noted, a signed-in user JWT (then RLS applies).
+Auth is set per function in `supabase/config.toml`:
+
+- **Frontend functions** (`search`, `ask`, `pre-call-brief`, `weekly-review`): `verify_jwt = true`, so the
+  gateway rejects requests without a valid user JWT before the code runs; the code then also requires the
+  configured owner (`is_brain_owner`). The web app sends the session token via `supabase.functions.invoke`.
+- **Machine functions** (`ingest`, `auto-tag`, `nightly-update`, `embed-worker`): `verify_jwt = false` (their
+  callers have no user JWT). They require `x-ingest-secret` (`INGEST_SHARED_SECRET`) or `x-internal-secret`
+  (Vault `internal_cron_secret`); both are compared in constant time (the internal one as SHA-256 digests, so
+  the Vault value never leaves the database). `ingest?adapter=fathom` also accepts a valid Fathom signature;
+  `ingest` (generic adapter) also accepts the owner's session for the web app's Capture form.
 
 | Function | Auth | Purpose |
 |---|---|---|
-| `ingest` | ingest/internal secret | Webhook: secret scan → dedup → source/note → tags → chunks → embeddings → background auto-tag. `?adapter=generic\|fathom\|notion`, `?defer_tagging=true` |
-| `auto-tag` | + user JWT | Claude: summary, topic tags, client match, attendees, action items, decisions |
-| `nightly-update` | ingest/internal secret | Re-chunk new/edited notes, start embedding backlog, tag untagged/edited notes, daily digest; self-continues on backlog |
-| `embed-worker` | ingest/internal secret | Embeds pending chunks with gte-small in ~0.9 s batches (Edge per-request CPU limit), re-invoking itself until none are left |
-| `search` | + owner session | Meaning + keyword search (gte-small + `hybrid_search`), grouped by note with excerpts; no LLM needed |
-| `ask` | + user JWT | Hybrid search → Claude → `{answer, found, citations[]}`; no valid citation ⇒ "Not found in the Second Brain." |
-| `pre-call-brief` | + user JWT | Client calls, open items, decisions, linked + semantically matched frameworks/offers, optional cited brief |
-| `weekly-review` | + user JWT | 7-day review → `digests` (weekly), with Claude summary + priorities |
+| `ingest` | secrets, Fathom signature, owner session | Webhook: secret scan → dedup → source/note → summary (Fathom's or a first-sentences fallback) → tags → chunks → embeddings → background auto-tag. `?adapter=generic\|fathom\|notion`, `?defer_tagging=true` |
+| `auto-tag` | secrets | Claude: summary, topic tags, client match, attendees, action items, decisions. Stops at the first account-level error (`503`, `reason`) |
+| `nightly-update` | secrets | Re-chunk new/edited notes, start embedding backlog, tag untagged/edited notes, fallback summaries, daily digest; self-continues on backlog. `{"task":"weekly_review"}` runs the Monday review |
+| `embed-worker` | secrets | Embeds pending chunks with gte-small in ~0.9 s batches (Edge per-request CPU limit), re-invoking itself until none are left |
+| `search` | JWT + owner | Meaning + keyword search (gte-small + `hybrid_search`), grouped by note with excerpts; no LLM needed |
+| `ask` | JWT + owner | Hybrid search → Claude → `{answer, found, citations[]}`; no valid citation ⇒ "Not found in the Second Brain."; Claude unavailable ⇒ `503` + matching `sources` |
+| `pre-call-brief` | JWT + owner | Client calls, open items, decisions, linked + semantically matched frameworks/offers, optional cited brief |
+| `weekly-review` | JWT + owner | 7-day review → `digests` (weekly), with Claude summary + priorities (the web app's button) |
 
 ### Example requests (placeholders only)
 
 ```bash
 export SB_URL="https://plrxsnpwngduclxmnblz.supabase.co/functions/v1"
 export INGEST_SHARED_SECRET="<from your password manager>"
+export PUBLISHABLE_KEY="<sb_publishable_... from web/config.js>"
+export USER_JWT="<your session access token>"   # for search / ask / pre-call-brief / weekly-review
 
 # Capture a call
 curl -X POST "$SB_URL/ingest" -H "Content-Type: application/json" -H "x-ingest-secret: $INGEST_SHARED_SECRET" \
   -d '{"type":"call","origin":"manual","external_id":"acme-2026-12-02","title":"Acme: pricing call","content":"<transcript>","client":"Acme","occurred_at":"2026-12-02T10:00:00+01:00","url":"https://<recording-link>"}'
 
-# Ask (with optional filters)
-curl -X POST "$SB_URL/ask" -H "Content-Type: application/json" -H "x-ingest-secret: $INGEST_SHARED_SECRET" \
+# Ask (with optional filters): needs your session
+curl -X POST "$SB_URL/ask" -H "Content-Type: application/json" -H "apikey: $PUBLISHABLE_KEY" -H "Authorization: Bearer $USER_JWT" \
   -d '{"question":"What did we agree with Acme about pricing?","date_from":"2026-11-01"}'
 
 # Pre-call brief
-curl -X POST "$SB_URL/pre-call-brief" -H "Content-Type: application/json" -H "x-ingest-secret: $INGEST_SHARED_SECRET" \
+curl -X POST "$SB_URL/pre-call-brief" -H "Content-Type: application/json" -H "apikey: $PUBLISHABLE_KEY" -H "Authorization: Bearer $USER_JWT" \
   -d '{"client":"Acme","top_k":5}'
 
-# Weekly review / nightly update on demand
-curl -X POST "$SB_URL/weekly-review"  -H "Content-Type: application/json" -H "x-ingest-secret: $INGEST_SHARED_SECRET" -d '{}'
+# Weekly review / nightly update on demand (machine path, secret)
+curl -X POST "$SB_URL/nightly-update" -H "Content-Type: application/json" -H "x-ingest-secret: $INGEST_SHARED_SECRET" -d '{"task":"weekly_review"}'
 curl -X POST "$SB_URL/nightly-update" -H "Content-Type: application/json" -H "x-ingest-secret: $INGEST_SHARED_SECRET" -d '{}'
 
 # Re-tag one note
@@ -125,7 +141,7 @@ curl -X POST "https://plrxsnpwngduclxmnblz.supabase.co/rest/v1/rpc/hybrid_search
 | Job | Cron (UTC) | Effective time | Calls |
 |---|---|---|---|
 | `second-brain-nightly-update` | `0 0,1 * * *` | 02:00 Europe/Belgrade (DST-safe guard) | `private.run_nightly_update()` |
-| `second-brain-weekly-review` | `0 6,7 * * 1` | Monday 08:00 Europe/Belgrade | `private.run_weekly_review()` |
+| `second-brain-weekly-review` | `0 6,7 * * 1` | Monday 08:00 Europe/Belgrade | `private.run_weekly_review()` → `nightly-update` `{"task":"weekly_review"}` |
 | `second-brain-embed-backlog` | `*/5 * * * *` | every 5 min, only acts if chunks await embeddings | `public.request_embedding_run()` |
 
 Manual: `select private.run_nightly_update(true);` / `select private.run_weekly_review(true);`
@@ -146,12 +162,13 @@ Names are listed in `supabase/functions/.env.example`; `.env*` files are git-ign
 ## Finish verification (after adding Anthropic API credits)
 
 ```sql
-select private.run_nightly_update(true);        -- auto-tags the 4 seed notes
--- after ~1-2 min:
-select title, summary from notes;               -- summaries filled
-select * from v_open_action_items;              -- Northwind items; "send contract by Dec 1" should be overdue
+select private.run_nightly_update(true);        -- auto-tags all notes (topic tags, Claude summaries)
+-- after ~2-3 min:
+select n.title, count(nt.*) filter (where t.kind = 'topic') as topics
+  from notes n left join note_tags nt on nt.note_id = n.id left join tags t on t.id = nt.tag_id
+ group by n.title;                              -- every note has topic tags (added_by = 'ai')
 ```
-Then ask: `{"question":"What price and start date did we agree with Northwind for the Growth Sprint?"}`.
+Then ask (web app → Ask): *What did Northwind agree on pricing?*
 Expected: 4,800 EUR/month starting 11 January 2027, citing **only** "Northwind Advisory: proposal and pricing call".
 
 ## What to connect next
@@ -172,10 +189,20 @@ the fake Northwind seed data stays in place.
 
 ```
 SOP.md                       how to use it day to day
-supabase/migrations/         15 migrations, applied in order (also applied live via MCP)
-supabase/functions/          ingest, auto-tag, nightly-update, ask, pre-call-brief, weekly-review
-supabase/functions/_shared/  scanner, chunker, embeddings, tags, auto-tag, Claude client, search, adapters
-supabase/functions/_tests/   local unit tests: node supabase/functions/_tests/scanner_chunker.test.ts
-                             and node supabase/functions/_tests/fathom.test.ts
+supabase/migrations/         migrations, applied in order (also applied live via MCP)
+supabase/functions/          ingest, auto-tag, nightly-update, embed-worker, search, ask, pre-call-brief, weekly-review
+supabase/functions/_shared/  scanner, chunker, embeddings, tags, auto-tag, Claude client, search, adapters,
+                             fallback summary, weekly review
+supabase/functions/_tests/   local unit tests (node <file>): scanner_chunker, fathom, summary
 supabase/types/              generated TypeScript types
 ```
+
+## Fix log (2026-12-03)
+
+| Problem | Cause | Fix |
+|---|---|---|
+| All 8 functions had `verify_jwt = false` | Original design did auth in code only | Frontend functions → `verify_jwt = true` + owner check; machine functions keep constant-time secret / signature auth; weekly cron moved to `nightly-update` (`20261203000100`, `…0200`) |
+| `autotag_failed`, `ask_failed`, nightly `nightly_run` warnings | Anthropic account has **no API credits** (HTTP 400 "credit balance is too low") | Billing, not code: add credits. Code now stops at the first such error and reports `503` + `reason` (and `ask` still returns the matching notes) |
+| 4 notes with NULL summary | Ingest only took Fathom's summary; everything else waited for Claude | Summaries written for the 4 (`…0300`); ingest + nightly now always set a first-sentences fallback that auto-tag later replaces |
+| Empty attendees / action items / decisions on the 2026-11-18 and 2026-11-27 Northwind calls | Seed calls had no Fathom metadata; extraction was left to Claude | Re-extracted from `raw_content` with auto-tag's rules (`…0400`); the discovery call has no decisions |
+| Open-to-do count inflated by other people's items | Views and digests counted every open item | `owner_scope` / `is_mine`, `owner_aliases`, digests count only mine (`…0500`, `…0600`) |

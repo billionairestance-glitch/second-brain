@@ -177,7 +177,9 @@ async function loadDashboard() {
     sb.from("v_untagged_or_stale").select("*").limit(30),
     sb.from("digests").select("id, kind, period_start, period_end, summary").order("period_start", { ascending: false }).limit(6),
   ]);
-  const openItems = must(items);
+  const allOpen = must(items);
+  const openItems = allOpen.filter((i) => i.is_mine !== false); // mine (owner is me / an internal attendee)
+  const othersItems = allOpen.filter((i) => i.is_mine === false);
   const att = must(attention);
 
   const stat = (num, lbl, cls = "") => h("div", { class: `stat ${cls}` }, h("div", { class: "num" }, num), h("div", { class: "lbl" }, lbl));
@@ -185,17 +187,14 @@ async function loadDashboard() {
   fill(
     $("#stats"),
     stat(notesCount.count ?? 0, "notes"),
-    stat(openItems.length, "open action items"),
+    stat(openItems.length, "my open items"),
     stat(overdue, "overdue", overdue ? "warn" : ""),
     stat(att.length, "need attention", att.length ? "warn" : ""),
     stat(clients.length, "clients"),
   );
 
-  // action items
-  fill(
-    $("#action-items"),
-    openItems.length
-      ? openItems.map((a) =>
+  // action items: mine first; items owned by other people are listed separately (never deleted)
+  const renderItem = (a) =>
         h(
           "div",
           { class: "item" },
@@ -227,10 +226,11 @@ async function loadDashboard() {
               a.source_url && extLink(a.source_url, "▶ recording"),
             ),
           ),
-        )
-      )
-      : empty("Nothing open. 🎉"),
-  );
+        );
+  fill($("#action-items"), openItems.length ? openItems.map(renderItem) : empty("Nothing open. 🎉"));
+  $("#others-head").textContent = `Owned by others (${othersItems.length})`;
+  $("#others-wrap").hidden = !othersItems.length;
+  fill($("#others-items"), othersItems.map(renderItem));
 
   // recent notes
   const rec = must(recent);

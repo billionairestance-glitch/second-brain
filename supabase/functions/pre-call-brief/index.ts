@@ -1,12 +1,12 @@
 // POST /functions/v1/pre-call-brief
 // Body: { "client_id": uuid } or { "client": "name or company" }, optional "top_k" (1-10, default 5),
 //       "include_brief" (default true: Claude writes a short prep brief, citing note refs)
-// Auth: signed-in user JWT (RLS applies), x-ingest-secret, or x-internal-secret.
+// Auth: verify_jwt = true (gateway checks the JWT) + the owner's session in code (RLS applies).
 // Returns the client's recent calls, open action items, past decisions, linked frameworks,
 // and the frameworks/offers most relevant to them by semantic match. Every item carries note_id/url.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { claudeConfigured, claudeJson } from "../_shared/claude.ts";
-import { adminClient, authorize, CORS_HEADERS, type Db, errorMessage, json, UUID_RE } from "../_shared/core.ts";
+import { adminClient, authorizeOwner, CORS_HEADERS, type Db, errorMessage, json, UUID_RE } from "../_shared/core.ts";
 import { embed } from "../_shared/embeddings.ts";
 import { scopedClient } from "../_shared/search.ts";
 
@@ -95,8 +95,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "POST only" });
 
   const admin = adminClient();
-  const who = await authorize(req, admin, { allowUser: true });
-  if (!who) return json(401, { error: "unauthorized: sign in, or send x-ingest-secret" });
+  const who = await authorizeOwner(req, admin);
+  if (!who) return json(401, { error: "unauthorized: sign in as the owner" });
 
   let body: Record<string, unknown>;
   try {

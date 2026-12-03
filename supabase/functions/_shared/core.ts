@@ -42,11 +42,31 @@ function timingSafeEqual(a: string, b: string): boolean {
 
 export type Caller = "ingest_secret" | "internal" | "user";
 
+/** Constant-time check of x-internal-secret: we compare SHA-256 digests in JS, so the Vault value never
+ *  leaves the database and the comparison time doesn't depend on how many characters match. */
+async function internalSecretOk(given: string, db: Db): Promise<boolean> {
+  const { data, error } = await db.rpc("internal_secret_digest");
+  if (error || typeof data !== "string" || data.length !== 64) return false;
+  return timingSafeEqual(await sha256Hex(given), data);
+}
+
+/** Owner's session only (used by functions that run with verify_jwt = true, i.e. the web app's calls). */
+export async function authorizeOwner(req: Request, db: Db): Promise<{ caller: "user"; userId: string } | null> {
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return null;
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user) return null;
+  // Single-owner system: only the configured owner may use a user session here.
+  const { data: isOwner } = await db.rpc("is_brain_owner", { uid: data.user.id });
+  return isOwner === true ? { caller: "user", userId: data.user.id } : null;
+}
+
 /**
- * Accepts, in order:
- *  - x-ingest-secret  == INGEST_SHARED_SECRET (Edge Function secret you set)  -> webhooks, scripts
- *  - x-internal-secret == Vault 'internal_cron_secret' (checked via RPC)       -> pg_cron / pg_net
- *  - (optional) a signed-in user's JWT, only if that user is the owner         -> apps, agents
+ * Machine-to-machine auth (functions with verify_jwt = false). Accepts, in order:
+ *  - x-ingest-secret   == INGEST_SHARED_SECRET (Edge Function secret)   -> webhooks, scripts
+ *  - x-internal-secret == Vault 'internal_cron_secret'                   -> pg_cron / pg_net, self-chaining
+ *  - (opts.allowUser) the owner's session JWT                            -> the web app's Capture form
+ * Both secret comparisons are constant-time.
  */
 export async function authorize(
   req: Request,
@@ -60,23 +80,9 @@ export async function authorize(
   }
 
   const givenInternal = req.headers.get("x-internal-secret");
-  if (givenInternal) {
-    const { data, error } = await db.rpc("verify_internal_secret", { candidate: givenInternal });
-    if (!error && data === true) return { caller: "internal" };
-  }
+  if (givenInternal && (await internalSecretOk(givenInternal, db))) return { caller: "internal" };
 
-  if (opts.allowUser) {
-    const auth = req.headers.get("authorization") ?? "";
-    const token = auth.replace(/^Bearer\s+/i, "");
-    if (token) {
-      const { data, error } = await db.auth.getUser(token);
-      if (!error && data.user) {
-        // Single-owner system: only the configured owner may use a user session here.
-        const { data: isOwner } = await db.rpc("is_brain_owner", { uid: data.user.id });
-        if (isOwner === true) return { caller: "user", userId: data.user.id };
-      }
-    }
-  }
+  if (opts.allowUser) return await authorizeOwner(req, db);
   return null;
 }
 

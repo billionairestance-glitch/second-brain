@@ -1,10 +1,10 @@
 // POST /functions/v1/auto-tag
 // Body: { "note_id": "<uuid>" } | { "note_ids": ["<uuid>", ...] } | { "limit": 5 }  (default: next untagged/stale notes)
-// Auth: x-ingest-secret, x-internal-secret, or a signed-in user's JWT.
+// Auth: verify_jwt = false; x-ingest-secret or x-internal-secret (constant-time). Called by ingest/nightly-update/scripts.
 // Uses Claude (ANTHROPIC_API_KEY secret) for summary, topic tags, client match, action items, decisions.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { tagNote, type TagNoteOutcome } from "../_shared/autotag.ts";
-import { claudeConfigured } from "../_shared/claude.ts";
+import { ClaudeUnavailable, claudeConfigured } from "../_shared/claude.ts";
 import { adminClient, authorize, CORS_HEADERS, errorMessage, json, logEvent, UUID_RE } from "../_shared/core.ts";
 
 const TIME_BUDGET_MS = 110_000;
@@ -14,7 +14,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "POST only" });
 
   const db = adminClient();
-  if (!(await authorize(req, db, { allowUser: true }))) return json(401, { error: "unauthorized" });
+  if (!(await authorize(req, db))) return json(401, { error: "unauthorized" });
   if (!claudeConfigured()) return json(503, { error: "ANTHROPIC_API_KEY is not set (Edge Functions -> Secrets)" });
 
   let body: { note_id?: string; note_ids?: string[]; limit?: number } = {};
@@ -37,9 +37,10 @@ Deno.serve(async (req) => {
   const tagged: TagNoteOutcome[] = [];
   const failed: { note_id: string; error: string }[] = [];
   const skipped: string[] = [];
+  let unavailable: ClaudeUnavailable | null = null;
 
   for (const id of ids) {
-    if (Date.now() > deadline - 30_000) {
+    if (unavailable || Date.now() > deadline - 30_000) {
       skipped.push(id);
       continue;
     }
@@ -48,9 +49,13 @@ Deno.serve(async (req) => {
     } catch (e) {
       const error = errorMessage(e);
       failed.push({ note_id: id, error });
-      await logEvent(db, "error", "autotag_failed", { note_id: id, error });
+      if (e instanceof ClaudeUnavailable) unavailable = e; // same for every note: stop calling Claude
+      await logEvent(db, "error", "autotag_failed", { note_id: id, error, ...(unavailable ? { reason: unavailable.reason } : {}) });
     }
   }
   if (tagged.length) await logEvent(db, "info", "autotag_run", { tagged: tagged.length, failed: failed.length });
+  if (unavailable && !tagged.length) {
+    return json(503, { error: unavailable.message, reason: unavailable.reason, tagged, failed, skipped });
+  }
   return json(200, { tagged, failed, skipped_for_time: skipped });
 });

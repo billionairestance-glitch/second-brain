@@ -1,14 +1,14 @@
 // POST /functions/v1/ask
 // Body: { "question": "...", "client_id"?: uuid, "tags"?: string[], "date_from"?: "YYYY-MM-DD",
 //         "date_to"?: "YYYY-MM-DD", "match_count"?: 1-30 (default 12) }
-// Auth: signed-in user JWT (RLS applies), x-ingest-secret, or x-internal-secret.
+// Auth: verify_jwt = true (gateway checks the JWT) + the owner's session in code (RLS applies).
 // Returns: { answer, found, citations: [{ref, note_id, title, source_type, url, date}], retrieved, model }
 //
 // Answers ONLY from retrieved notes. Every claim must cite [n]. If nothing supports an answer,
 // or the model produced no valid citation, the answer is "Not found in the Second Brain."
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { claudeConfigured, claudeJson, ClaudeRefusal } from "../_shared/claude.ts";
-import { adminClient, authorize, CORS_HEADERS, errorMessage, json, logEvent } from "../_shared/core.ts";
+import { ClaudeRefusal, ClaudeUnavailable, claudeConfigured, claudeJson } from "../_shared/claude.ts";
+import { adminClient, authorizeOwner, CORS_HEADERS, errorMessage, json, logEvent } from "../_shared/core.ts";
 import {
   groupByNote,
   hybridSearch,
@@ -49,8 +49,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "POST only" });
 
   const admin = adminClient();
-  const who = await authorize(req, admin, { allowUser: true });
-  if (!who) return json(401, { error: "unauthorized: sign in, or send x-ingest-secret" });
+  const who = await authorizeOwner(req, admin);
+  if (!who) return json(401, { error: "unauthorized: sign in as the owner" });
   if (!claudeConfigured()) return json(503, { error: "ANTHROPIC_API_KEY is not set (Edge Functions -> Secrets)" });
 
   let body: Record<string, unknown>;
@@ -65,9 +65,10 @@ Deno.serve(async (req) => {
   if (filterError) return json(400, { error: filterError });
   const k = Math.min(Math.max(Number(body.match_count ?? 12), 1), 30);
 
+  let docs: ReturnType<typeof groupByNote> = [];
   try {
     const db = scopedClient(req, admin, who.caller);
-    const docs = groupByNote(await hybridSearch(db, question, filters, k));
+    docs = groupByNote(await hybridSearch(db, question, filters, k));
 
     if (!docs.length) {
       return json(200, { answer: NOT_FOUND, found: false, citations: [], retrieved: 0, model: null });
@@ -105,6 +106,11 @@ Deno.serve(async (req) => {
     });
   } catch (e) {
     if (e instanceof ClaudeRefusal) return json(200, { answer: NOT_FOUND, found: false, citations: [], note: e.message });
+    if (e instanceof ClaudeUnavailable) {
+      // No answer without Claude, but the retrieved notes are still useful: return them as candidate sources.
+      await logEvent(admin, "error", "ask_failed", { error: e.message, reason: e.reason });
+      return json(503, { error: e.message, reason: e.reason, sources: docs.map(toCitation) });
+    }
     const msg = errorMessage(e);
     await logEvent(admin, "error", "ask_failed", { error: msg });
     return json(500, { error: msg });

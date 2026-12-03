@@ -1,5 +1,3 @@
-// Generated from the live `second-brain` project (public schema) via the Supabase MCP.
-// Regenerate after schema changes: `supabase gen types typescript --project-id plrxsnpwngduclxmnblz > supabase/types/database.types.ts`
 export type Json =
   | string
   | number
@@ -58,12 +56,48 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
-          { foreignKeyName: "calls_client_id_fkey"; columns: ["client_id"]; isOneToOne: false; referencedRelation: "clients"; referencedColumns: ["id"] },
-          { foreignKeyName: "calls_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "notes"; referencedColumns: ["id"] },
-          { foreignKeyName: "calls_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "v_open_action_items"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "calls_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "v_recent_notes"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "calls_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "v_untagged_or_stale"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "calls_source_id_fkey"; columns: ["source_id"]; isOneToOne: true; referencedRelation: "sources"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "calls_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calls_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "notes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calls_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "v_open_action_items"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "calls_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "v_recent_notes"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "calls_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "v_untagged_or_stale"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "calls_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: true
+            referencedRelation: "sources"
+            referencedColumns: ["id"]
+          },
         ]
       }
       chunks: {
@@ -111,10 +145,34 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
-          { foreignKeyName: "chunks_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "notes"; referencedColumns: ["id"] },
-          { foreignKeyName: "chunks_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "v_open_action_items"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "chunks_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "v_recent_notes"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "chunks_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "v_untagged_or_stale"; referencedColumns: ["note_id"] },
+          {
+            foreignKeyName: "chunks_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "notes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chunks_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "v_open_action_items"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "chunks_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "v_recent_notes"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "chunks_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "v_untagged_or_stale"
+            referencedColumns: ["note_id"]
+          },
         ]
       }
       client_frameworks: {
@@ -144,9 +202,27 @@ export type Database = {
           owner_id?: string
         }
         Relationships: [
-          { foreignKeyName: "client_frameworks_client_id_fkey"; columns: ["client_id"]; isOneToOne: false; referencedRelation: "clients"; referencedColumns: ["id"] },
-          { foreignKeyName: "client_frameworks_framework_id_fkey"; columns: ["framework_id"]; isOneToOne: false; referencedRelation: "frameworks"; referencedColumns: ["id"] },
-          { foreignKeyName: "client_frameworks_framework_id_fkey"; columns: ["framework_id"]; isOneToOne: false; referencedRelation: "v_frameworks_library"; referencedColumns: ["framework_id"] },
+          {
+            foreignKeyName: "client_frameworks_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_frameworks_framework_id_fkey"
+            columns: ["framework_id"]
+            isOneToOne: false
+            referencedRelation: "frameworks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_frameworks_framework_id_fkey"
+            columns: ["framework_id"]
+            isOneToOne: false
+            referencedRelation: "v_frameworks_library"
+            referencedColumns: ["framework_id"]
+          },
         ]
       }
       clients: {
@@ -244,9 +320,27 @@ export type Database = {
           owner_id?: string
         }
         Relationships: [
-          { foreignKeyName: "framework_offers_framework_id_fkey"; columns: ["framework_id"]; isOneToOne: false; referencedRelation: "frameworks"; referencedColumns: ["id"] },
-          { foreignKeyName: "framework_offers_framework_id_fkey"; columns: ["framework_id"]; isOneToOne: false; referencedRelation: "v_frameworks_library"; referencedColumns: ["framework_id"] },
-          { foreignKeyName: "framework_offers_offer_id_fkey"; columns: ["offer_id"]; isOneToOne: false; referencedRelation: "offers"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "framework_offers_framework_id_fkey"
+            columns: ["framework_id"]
+            isOneToOne: false
+            referencedRelation: "frameworks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "framework_offers_framework_id_fkey"
+            columns: ["framework_id"]
+            isOneToOne: false
+            referencedRelation: "v_frameworks_library"
+            referencedColumns: ["framework_id"]
+          },
+          {
+            foreignKeyName: "framework_offers_offer_id_fkey"
+            columns: ["offer_id"]
+            isOneToOne: false
+            referencedRelation: "offers"
+            referencedColumns: ["id"]
+          },
         ]
       }
       frameworks: {
@@ -285,10 +379,34 @@ export type Database = {
           use_when?: string | null
         }
         Relationships: [
-          { foreignKeyName: "frameworks_note_id_fkey"; columns: ["note_id"]; isOneToOne: true; referencedRelation: "notes"; referencedColumns: ["id"] },
-          { foreignKeyName: "frameworks_note_id_fkey"; columns: ["note_id"]; isOneToOne: true; referencedRelation: "v_open_action_items"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "frameworks_note_id_fkey"; columns: ["note_id"]; isOneToOne: true; referencedRelation: "v_recent_notes"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "frameworks_note_id_fkey"; columns: ["note_id"]; isOneToOne: true; referencedRelation: "v_untagged_or_stale"; referencedColumns: ["note_id"] },
+          {
+            foreignKeyName: "frameworks_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: true
+            referencedRelation: "notes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "frameworks_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: true
+            referencedRelation: "v_open_action_items"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "frameworks_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: true
+            referencedRelation: "v_recent_notes"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "frameworks_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: true
+            referencedRelation: "v_untagged_or_stale"
+            referencedColumns: ["note_id"]
+          },
         ]
       }
       ingest_log: {
@@ -327,7 +445,13 @@ export type Database = {
           source_id?: string | null
         }
         Relationships: [
-          { foreignKeyName: "ingest_log_source_id_fkey"; columns: ["source_id"]; isOneToOne: false; referencedRelation: "sources"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "ingest_log_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "sources"
+            referencedColumns: ["id"]
+          },
         ]
       }
       note_tags: {
@@ -354,11 +478,41 @@ export type Database = {
           tag_id?: string
         }
         Relationships: [
-          { foreignKeyName: "note_tags_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "notes"; referencedColumns: ["id"] },
-          { foreignKeyName: "note_tags_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "v_open_action_items"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "note_tags_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "v_recent_notes"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "note_tags_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "v_untagged_or_stale"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "note_tags_tag_id_fkey"; columns: ["tag_id"]; isOneToOne: false; referencedRelation: "tags"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "note_tags_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "notes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "note_tags_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "v_open_action_items"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "note_tags_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "v_recent_notes"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "note_tags_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "v_untagged_or_stale"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "note_tags_tag_id_fkey"
+            columns: ["tag_id"]
+            isOneToOne: false
+            referencedRelation: "tags"
+            referencedColumns: ["id"]
+          },
         ]
       }
       notes: {
@@ -412,8 +566,20 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
-          { foreignKeyName: "notes_client_id_fkey"; columns: ["client_id"]; isOneToOne: false; referencedRelation: "clients"; referencedColumns: ["id"] },
-          { foreignKeyName: "notes_source_id_fkey"; columns: ["source_id"]; isOneToOne: false; referencedRelation: "sources"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "notes_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notes_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "sources"
+            referencedColumns: ["id"]
+          },
         ]
       }
       offers: {
@@ -455,11 +621,57 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
-          { foreignKeyName: "offers_note_id_fkey"; columns: ["note_id"]; isOneToOne: true; referencedRelation: "notes"; referencedColumns: ["id"] },
-          { foreignKeyName: "offers_note_id_fkey"; columns: ["note_id"]; isOneToOne: true; referencedRelation: "v_open_action_items"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "offers_note_id_fkey"; columns: ["note_id"]; isOneToOne: true; referencedRelation: "v_recent_notes"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "offers_note_id_fkey"; columns: ["note_id"]; isOneToOne: true; referencedRelation: "v_untagged_or_stale"; referencedColumns: ["note_id"] },
+          {
+            foreignKeyName: "offers_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: true
+            referencedRelation: "notes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "offers_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: true
+            referencedRelation: "v_open_action_items"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "offers_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: true
+            referencedRelation: "v_recent_notes"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "offers_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: true
+            referencedRelation: "v_untagged_or_stale"
+            referencedColumns: ["note_id"]
+          },
         ]
+      }
+      owner_aliases: {
+        Row: {
+          alias: string
+          created_at: string
+          id: string
+          owner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          alias: string
+          created_at?: string
+          id?: string
+          owner_id: string
+        }
+        Update: {
+          alias?: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+        }
+        Relationships: []
       }
       sources: {
         Row: {
@@ -509,7 +721,13 @@ export type Database = {
           url?: string | null
         }
         Relationships: [
-          { foreignKeyName: "sources_client_id_fkey"; columns: ["client_id"]; isOneToOne: false; referencedRelation: "clients"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "sources_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
         ]
       }
       tags: {
@@ -578,10 +796,34 @@ export type Database = {
         }
         ComputedFields: never
         Relationships: [
-          { foreignKeyName: "frameworks_note_id_fkey"; columns: ["note_id"]; isOneToOne: true; referencedRelation: "notes"; referencedColumns: ["id"] },
-          { foreignKeyName: "frameworks_note_id_fkey"; columns: ["note_id"]; isOneToOne: true; referencedRelation: "v_open_action_items"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "frameworks_note_id_fkey"; columns: ["note_id"]; isOneToOne: true; referencedRelation: "v_recent_notes"; referencedColumns: ["note_id"] },
-          { foreignKeyName: "frameworks_note_id_fkey"; columns: ["note_id"]; isOneToOne: true; referencedRelation: "v_untagged_or_stale"; referencedColumns: ["note_id"] },
+          {
+            foreignKeyName: "frameworks_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: true
+            referencedRelation: "notes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "frameworks_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: true
+            referencedRelation: "v_open_action_items"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "frameworks_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: true
+            referencedRelation: "v_recent_notes"
+            referencedColumns: ["note_id"]
+          },
+          {
+            foreignKeyName: "frameworks_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: true
+            referencedRelation: "v_untagged_or_stale"
+            referencedColumns: ["note_id"]
+          },
         ]
       }
       v_open_action_items: {
@@ -594,16 +836,24 @@ export type Database = {
           days_open: number | null
           due_date: string | null
           due_raw: string | null
+          is_mine: boolean | null
           note_id: string | null
           note_title: string | null
           overdue: boolean | null
           owner: string | null
+          owner_scope: string | null
           source_url: string | null
           text: string | null
         }
         ComputedFields: never
         Relationships: [
-          { foreignKeyName: "calls_client_id_fkey"; columns: ["client_id"]; isOneToOne: false; referencedRelation: "clients"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "calls_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
         ]
       }
       v_recent_notes: {
@@ -627,7 +877,13 @@ export type Database = {
         }
         ComputedFields: never
         Relationships: [
-          { foreignKeyName: "notes_client_id_fkey"; columns: ["client_id"]; isOneToOne: false; referencedRelation: "clients"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "notes_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
         ]
       }
       v_untagged_or_stale: {
@@ -643,11 +899,21 @@ export type Database = {
         }
         ComputedFields: never
         Relationships: [
-          { foreignKeyName: "notes_client_id_fkey"; columns: ["client_id"]; isOneToOne: false; referencedRelation: "clients"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "notes_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
         ]
       }
     }
     Functions: {
+      action_owner_scope: {
+        Args: { p_attendees?: Json; p_owner: string }
+        Returns: string
+      }
       client_brief_data: {
         Args: { p_calls?: number; p_client_id: string }
         Returns: Json
@@ -683,6 +949,11 @@ export type Database = {
           source_url: string
         }[]
       }
+      internal_secret_digest: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      is_brain_owner: { Args: { uid: string }; Returns: boolean }
       match_chunks: {
         Args: {
           date_from?: string
@@ -710,7 +981,13 @@ export type Database = {
       }
       notes_needing_work: {
         Args: { max_rows?: number; work: string }
-        Returns: { note_id: string }[]
+        Returns: {
+          note_id: string
+        }[]
+      }
+      request_embedding_run: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       set_action_item_done: {
         Args: { p_call_id: string; p_done?: boolean; p_item_id: string }
@@ -721,7 +998,6 @@ export type Database = {
         Args: { p_day: string; p_run?: Json }
         Returns: string
       }
-      verify_internal_secret: { Args: { candidate: string }; Returns: boolean }
       weekly_review_data: {
         Args: { p_end: string; p_start: string }
         Returns: Json

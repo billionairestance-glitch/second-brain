@@ -1,29 +1,38 @@
 # Supabase CLI config for deploying the Edge Functions from this repo:
 #   npx supabase functions deploy --project-ref plrxsnpwngduclxmnblz --use-api
-# Every function does its own auth (shared secret, Vault internal secret, or the owner's session),
-# so gateway JWT verification is off for all of them.
+#
 project_id = "plrxsnpwngduclxmnblz"
 
+# Frontend functions (called by the web app with the owner's session): the gateway verifies the JWT
+# (verify_jwt = true) and the code also checks that the user is the configured owner.
+[functions.search]
+verify_jwt = true
+
+[functions.ask]
+verify_jwt = true
+
+[functions.pre-call-brief]
+verify_jwt = true
+
+[functions.weekly-review]
+verify_jwt = true
+
+# Machine-to-machine functions: no user JWT exists for these callers, so the gateway check is off and
+# the code requires a credential instead, compared in constant time:
+#   ingest          x-ingest-secret (INGEST_SHARED_SECRET), Fathom Standard-Webhooks signature
+#                   (FATHOM_WEBHOOK_SECRET, ?adapter=fathom), x-internal-secret, or the owner's session
+#                   (web app Capture form, generic adapter only, verified with auth.getUser + is_brain_owner)
+#   auto-tag        x-ingest-secret or x-internal-secret
+#   embed-worker    x-internal-secret (pg_cron, self-chaining) or x-ingest-secret
+#   nightly-update  x-internal-secret (pg_cron, incl. the Monday weekly review) or x-ingest-secret
 [functions.ingest]
 verify_jwt = false
 
 [functions.auto-tag]
 verify_jwt = false
 
-[functions.nightly-update]
-verify_jwt = false
-
 [functions.embed-worker]
 verify_jwt = false
 
-[functions.search]
-verify_jwt = false
-
-[functions.ask]
-verify_jwt = false
-
-[functions.pre-call-brief]
-verify_jwt = false
-
-[functions.weekly-review]
+[functions.nightly-update]
 verify_jwt = false

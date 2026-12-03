@@ -191,9 +191,11 @@ curl -X POST "$SB_URL/auto-tag" -H "x-ingest-secret: $INGEST_SHARED_SECRET" -H "
 
 ## 4. Weekly review
 
-`pg_cron` job **`second-brain-weekly-review`** runs `weekly-review` **Mondays 08:00 Europe/Belgrade**
-and saves a `weekly` digest: new notes, clients touched, open + overdue action items, notes needing
-attention, secrets redacted, errors, plus a short Claude summary with up to 5 priorities.
+`pg_cron` job **`second-brain-weekly-review`** runs the weekly review **Mondays 08:00 Europe/Belgrade**
+(through `nightly-update` with `{"task":"weekly_review"}`, because `weekly-review` itself only accepts your
+signed-in session) and saves a `weekly` digest: new notes, clients touched, **your** open + overdue action
+items, items owned by others (listed separately), notes needing attention, secrets redacted, errors, plus a
+short Claude summary with up to 5 priorities.
 
 **Your 15 minutes on Monday:**
 1. Read the digest:
@@ -212,20 +214,29 @@ attention, secrets redacted, errors, plus a short Claude summary with up to 5 pr
    - `very_short`: enrich the note, or delete it if it's noise.
 3. Close finished action items:
    ```sql
-   select action_item_id, text, owner, due_date, overdue, client_name, note_title from v_open_action_items;
+   select action_item_id, text, owner, due_date, overdue, client_name, note_title
+   from v_open_action_items where is_mine;          -- "where not is_mine" = owned by others
    select set_action_item_done('<call_id>', '<action_item_id>', true);
    ```
 4. Review auto-created clients (`select * from clients where notes like 'Auto-created%'`).
 
-Run it any time: `select private.run_weekly_review(true);` or `POST $SB_URL/weekly-review` with `{"week_end":"YYYY-MM-DD"}`.
+Run it any time: `select private.run_weekly_review(true);`, or the **Run weekly review** button on the Dashboard.
+
+**Mine vs others.** An open item is *mine* when its owner matches a row in `public.owner_aliases`
+(default: `me`, `Billionaire Stance`, `Consultant (me)`; matching ignores case), or an attendee of that call
+marked `internal` (Fathom does this for your own team), or it has no owner. Everything else is *others*.
+Add an alias in the Table Editor (`owner_aliases`, column `alias`) if your name appears differently.
 
 ---
 
 ## 5. Before a client call → `pre-call-brief`
 
+Use **Clients → Pre-call brief** in the web app. From a script you need your **session token**: these
+functions have `verify_jwt` on, so the ingest secret does not work for them.
+
 ```bash
 curl -X POST "$SB_URL/pre-call-brief" \
-  -H "Content-Type: application/json" -H "x-ingest-secret: $INGEST_SHARED_SECRET" \
+  -H "Content-Type: application/json" -H "apikey: $PUBLISHABLE_KEY" -H "Authorization: Bearer $USER_JWT" \
   -d '{"client": "Acme", "top_k": 5}'
 ```
 
@@ -238,13 +249,15 @@ Then ask specific questions:
 
 ```bash
 curl -X POST "$SB_URL/ask" \
-  -H "Content-Type: application/json" -H "x-ingest-secret: $INGEST_SHARED_SECRET" \
+  -H "Content-Type: application/json" -H "apikey: $PUBLISHABLE_KEY" -H "Authorization: Bearer $USER_JWT" \
   -d '{"question": "What did we agree with Acme about pricing?", "client_id": "<client-id>"}'
 ```
 
 `ask` answers **only** from your notes and returns `citations: [{ref, note_id, title, source_type, url, date}]`.
 If the notes don't support an answer (or the model cites nothing valid) you get exactly
 **"Not found in the Second Brain."** Optional filters: `client_id`, `tags`, `date_from`, `date_to`, `match_count`.
+If Claude is unavailable (no API credits, bad key) you get `503` with a `reason` and the matching notes in
+`sources`, so you can still open them.
 
 ---
 
@@ -254,7 +267,7 @@ If the notes don't support an answer (or the model cites nothing valid) you get 
 |---|---|
 | `v_recent_notes` | Last 30 days, with tags and client |
 | `v_client_timeline` | Everything per client, newest first (`where client_name = 'Acme'`) |
-| `v_open_action_items` | Open follow-ups, overdue first |
+| `v_open_action_items` | Open follow-ups, overdue first; `owner_scope` / `is_mine` split yours from others' |
 | `v_frameworks_library` | Frameworks, linked offers, usage count, clients used with |
 | `v_untagged_or_stale` | The weekly fix-list |
 
@@ -268,9 +281,10 @@ If the notes don't support an answer (or the model cites nothing valid) you get 
 - **Other agents/apps via API**
   - *As you (recommended):* sign in with Supabase Auth and send `Authorization: Bearer <user JWT>`
     plus `apikey: <publishable key>`. RLS limits them to your rows. Works for the REST API
-    (`/rest/v1/v_open_action_items`, `/rest/v1/rpc/hybrid_search`, …) and for `ask`, `pre-call-brief`,
-    `auto-tag`, `weekly-review`.
-  - *Server-to-server:* send `x-ingest-secret` to the Edge Functions. Treat that secret like a password.
+    (`/rest/v1/v_open_action_items`, `/rest/v1/rpc/hybrid_search`, …) and for `search`, `ask`,
+    `pre-call-brief`, `weekly-review` (these four accept **only** your session) and `ingest`.
+  - *Server-to-server:* send `x-ingest-secret` to `ingest`, `auto-tag`, `nightly-update`, `embed-worker`.
+    Treat that secret like a password.
 - **Useful RPCs:** `hybrid_search(query_text, query_embedding?, …)` (pass `null` embedding for keyword-only;
   plain questions match *any* word and rank by how many match, while `"exact phrases"`, `-exclusions` and `or` keep web-search syntax),
   `match_chunks(query_embedding, …)`, `client_brief_data(client_id)`, `weekly_review_data(start, end)`,
@@ -282,8 +296,10 @@ If the notes don't support an answer (or the model cites nothing valid) you get 
 
 | Symptom | Check |
 |---|---|
-| `401` from a function | Wrong/missing `x-ingest-secret`, or the secret is shorter than 16 chars |
+| `401 UNAUTHORIZED_NO_AUTH_HEADER` / `Invalid JWT` | `search` / `ask` / `pre-call-brief` / `weekly-review` need your signed-in session: sign in again in the web app |
+| `401` from `ingest` / `auto-tag` / `nightly-update` / `embed-worker` | Wrong/missing `x-ingest-secret`, or the secret is shorter than 16 chars |
 | `503 ANTHROPIC_API_KEY is not set` | Add it under Edge Functions → Secrets |
+| `503` "credit balance is too low" | Add credits at console.anthropic.com → Plans & Billing, then run `select private.run_nightly_update(true);` to tag everything |
 | Inserts fail with "owner_id could not be resolved" | `private.app_settings.owner_user_id` isn't set to your user id |
 | Notes not tagged / embedded | `select * from ingest_log where level <> 'info' order by created_at desc;` |
 | Cron didn't fire | `select * from cron.job_run_details order by start_time desc limit 10;` and `select * from net._http_response order by created desc limit 10;` |

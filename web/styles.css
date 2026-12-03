@@ -133,3 +133,8 @@ ul.plain { margin: 0; padding-left: 18px; }
 
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--panel); padding: 10px 16px; border-radius: 8px; z-index: 20; font-size: 14px; }
 .spinner { color: var(--muted); font-size: 14px; padding: 8px 0; }
+
+/* items owned by other people, listed under mine */
+details.others { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+details.others > summary { cursor: pointer; color: var(--muted); font-size: 0.9em; }
+details.others[hidden] { display: none; }

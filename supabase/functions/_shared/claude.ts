@@ -12,12 +12,41 @@ export function claudeConfigured(): boolean {
 
 function getClient(): Anthropic {
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set (add it under Edge Functions -> Secrets)");
+  if (!apiKey) throw new ClaudeUnavailable("not_configured", "ANTHROPIC_API_KEY is not set (add it under Edge Functions -> Secrets)");
   client ??= new Anthropic({ apiKey });
   return client;
 }
 
 export class ClaudeRefusal extends Error {}
+
+/** Account-level problem (no credits, bad/missing key): every further call would fail the same way,
+ *  so callers should stop their loops and report once instead of failing note by note. */
+export class ClaudeUnavailable extends Error {
+  constructor(public reason: "no_credits" | "auth" | "not_configured", message: string) {
+    super(message);
+  }
+}
+
+async function create(params: Record<string, unknown>) {
+  try {
+    // deno-lint-ignore no-explicit-any
+    return await getClient().beta.messages.create(params as any);
+  } catch (e) {
+    // deno-lint-ignore no-explicit-any
+    const status = (e as any)?.status;
+    const msg = e instanceof Error ? e.message : String(e);
+    if (status === 400 && /credit balance is too low/i.test(msg)) {
+      throw new ClaudeUnavailable(
+        "no_credits",
+        "Anthropic API credit balance is too low: add credits at console.anthropic.com -> Plans & Billing",
+      );
+    }
+    if (status === 401 || status === 403) {
+      throw new ClaudeUnavailable("auth", `Anthropic API rejected the key (HTTP ${status}): check ANTHROPIC_API_KEY`);
+    }
+    throw e;
+  }
+}
 
 /**
  * One request, JSON-schema constrained output. Uses the server-side refusal fallback
@@ -43,8 +72,7 @@ export async function claudeJson<T>(opts: {
     },
     messages: [{ role: "user", content: opts.user }],
   };
-  // deno-lint-ignore no-explicit-any
-  const res = await getClient().beta.messages.create(params as any);
+  const res = await create(params);
 
   if (res.stop_reason === "refusal") {
     // deno-lint-ignore no-explicit-any
@@ -76,8 +104,7 @@ export async function claudeText(opts: {
     output_config: { effort: opts.effort ?? "high" },
     messages: [{ role: "user", content: opts.user }],
   };
-  // deno-lint-ignore no-explicit-any
-  const res = await getClient().beta.messages.create(params as any);
+  const res = await create(params);
   if (res.stop_reason === "refusal") {
     // deno-lint-ignore no-explicit-any
     const cat = (res as any).stop_details?.category ?? "unspecified";

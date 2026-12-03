@@ -1,13 +1,13 @@
 // POST /functions/v1/search
 // Body: { "query": "...", "client_id"?: uuid, "tags"?: string[], "date_from"?: "YYYY-MM-DD",
 //         "date_to"?: "YYYY-MM-DD", "match_count"?: 1-30 (default 15) }
-// Auth: signed-in user JWT (RLS applies), x-ingest-secret, or x-internal-secret.
+// Auth: verify_jwt = true (gateway checks the JWT) + the owner's session in code (RLS applies).
 //
 // Search by meaning + keywords WITHOUT an LLM: embeds the query with gte-small, runs hybrid_search,
 // and returns matching notes (best first) with excerpts and links back to the source.
 // Works even when ANTHROPIC_API_KEY has no credits. For a written answer, use `ask`.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { adminClient, authorize, CORS_HEADERS, errorMessage, json } from "../_shared/core.ts";
+import { adminClient, authorizeOwner, CORS_HEADERS, errorMessage, json } from "../_shared/core.ts";
 import { hybridSearch, parseFilters, scopedClient } from "../_shared/search.ts";
 
 Deno.serve(async (req) => {
@@ -15,8 +15,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "POST only" });
 
   const admin = adminClient();
-  const who = await authorize(req, admin, { allowUser: true });
-  if (!who) return json(401, { error: "unauthorized: sign in, or send x-ingest-secret" });
+  const who = await authorizeOwner(req, admin);
+  if (!who) return json(401, { error: "unauthorized: sign in as the owner" });
 
   let body: Record<string, unknown>;
   try {

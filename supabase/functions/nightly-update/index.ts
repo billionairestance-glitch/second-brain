@@ -1,6 +1,7 @@
 // POST /functions/v1/nightly-update        (pg_cron calls this at 02:00 Europe/Belgrade)
 // Body: { "pass"?: number, "trigger"?: "cron" | "manual", "day"?: "YYYY-MM-DD" }
-// Auth: x-internal-secret (cron) or x-ingest-secret (manual).
+//    or { "task": "weekly_review", "trigger"?: ..., "week_end"?: "YYYY-MM-DD" }  (Monday cron)
+// Auth: verify_jwt = false; x-internal-secret (cron) or x-ingest-secret (manual), compared in constant time.
 //
 // Idempotent and safe to re-run. Each pass works within a time budget, then:
 //   (c) re-chunks notes that are new or edited since they were last chunked
@@ -11,9 +12,11 @@
 // If work remains, it schedules another pass of itself (up to MAX_PASSES).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { tagNote } from "../_shared/autotag.ts";
-import { claudeConfigured } from "../_shared/claude.ts";
+import { ClaudeUnavailable, claudeConfigured } from "../_shared/claude.ts";
 import { addDays, adminClient, authorize, CORS_HEADERS, errorMessage, json, localDate, logEvent } from "../_shared/core.ts";
 import { embedPendingChunks, rebuildNoteChunks, requestEmbeddingRun } from "../_shared/embeddings.ts";
+import { fallbackSummary } from "../_shared/summary.ts";
+import { runWeeklyReview } from "../_shared/weekly.ts";
 
 const TIME_BUDGET_MS = Number(Deno.env.get("NIGHTLY_TIME_BUDGET_MS") ?? 120_000);
 const MAX_PASSES = 6;
@@ -27,10 +30,21 @@ Deno.serve(async (req) => {
   const who = await authorize(req, db);
   if (!who) return json(401, { error: "unauthorized" });
 
-  let body: { pass?: number; trigger?: string; day?: string } = {};
+  let body: { pass?: number; trigger?: string; day?: string; task?: string; week_end?: string } = {};
   try {
     body = await req.json();
   } catch { /* defaults */ }
+
+  // Weekly review (cron path; the web app calls weekly-review with the owner's session instead).
+  if (body.task === "weekly_review") {
+    try {
+      return json(200, await runWeeklyReview(db, db, { week_end: body.week_end, trigger: body.trigger }, who.caller));
+    } catch (e) {
+      const msg = errorMessage(e);
+      await logEvent(db, "error", "weekly_review_failed", { error: msg });
+      return json(500, { error: msg });
+    }
+  }
   const pass = Math.max(1, Number(body.pass ?? 1));
   const trigger = body.trigger ?? (who.caller === "internal" ? "cron" : "manual");
   const digestDay = body.day && /^\d{4}-\d{2}-\d{2}$/.test(body.day) ? body.day : addDays(localDate(), -1);
@@ -43,6 +57,7 @@ Deno.serve(async (req) => {
     reembedded_notes: 0,
     embedded_chunks: 0,
     tagged_notes: 0,
+    fallback_summaries: 0,
     tag_skipped_reason: null as string | null,
     embedding_backlog: false,
     errors: [] as { step: string; note_id?: string; error: string }[],
@@ -100,11 +115,31 @@ Deno.serve(async (req) => {
           stats.tagged_notes++;
         } catch (e) {
           stats.errors.push({ step: "autotag", note_id, error: errorMessage(e) });
+          if (e instanceof ClaudeUnavailable) {
+            // Account-level (e.g. no credits): every other note would fail identically; retry next night.
+            stats.tag_skipped_reason = e.message;
+            break;
+          }
         }
       }
     } catch (e) {
       stats.errors.push({ step: "autotag", error: errorMessage(e) });
     }
+  }
+
+  // (e) safety net: any note still without a summary (e.g. inserted outside ingest) gets a fallback one
+  try {
+    const { data, error } = await db.from("notes").select("id, title, body").is("summary", null).limit(200);
+    if (error) throw error;
+    for (const n of (data ?? []) as { id: string; title: string; body: string }[]) {
+      const s = fallbackSummary(n.title, n.body ?? "");
+      if (!s) continue;
+      const u = await db.from("notes").update({ summary: s }).eq("id", n.id).is("summary", null);
+      if (u.error) throw u.error;
+      stats.fallback_summaries++;
+    }
+  } catch (e) {
+    stats.errors.push({ step: "summary", error: errorMessage(e) });
   }
 
   // (d) daily digest (upsert: re-runs append to content.runs instead of duplicating)
