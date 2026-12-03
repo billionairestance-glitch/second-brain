@@ -384,7 +384,7 @@ function MobileMap({ g }: { g: BrainGraph }) {
       </div>
       {g.sectors.map((s) => (
         <details key={s.key} className="hud-panel" style={{ width: "100%", "--c": s.color } as CSSProperties}>
-          <summary className="micro" style={{ color: s.color, cursor: "pointer" }}>{s.label} · {s.items.length} NODES</summary>
+          <summary className="micro" style={{ color: s.color, cursor: "pointer" }}>{s.label} · {s.items.length} NODE{s.items.length === 1 ? "" : "S"}</summary>
           {s.items.map((n) => (
             <button key={n.id} className="src-card" style={{ width: "100%", marginTop: 8 }} onClick={() => n.noteId && openNote(n.noteId)} disabled={!n.noteId}>
               <div className="micro">{n.kicker}</div>

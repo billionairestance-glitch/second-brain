@@ -35,7 +35,7 @@ export function ArcGauge({ value, label, sub, color, size = 96, display }: { val
             return <line key={i} x1={50 + 45 * Math.cos(a)} y1={50 + 45 * Math.sin(a)} x2={50 + 47.5 * Math.cos(a)} y2={50 + 47.5 * Math.sin(a)} stroke="rgba(63,216,255,.35)" strokeWidth="0.8" />;
           })}
         </g>
-        <text x="50" y="52" textAnchor="middle" fill="#E6FBFF" style={{ font: "700 17px var(--f-display)" }}>
+        <text x="50" y="52" textAnchor="middle" fill="#E6FBFF" style={{ font: "700 15px var(--f-display)" }}>
           {value === null ? "—" : display ?? `${Math.round(shown)}%`}
         </text>
         {sub && <text x="50" y="66" textAnchor="middle" fill="#5FA9C0" style={{ font: "9px var(--f-mono)", letterSpacing: ".12em" }}>{sub}</text>}

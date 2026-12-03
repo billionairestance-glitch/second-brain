@@ -120,7 +120,7 @@ button { font: inherit; color: inherit; }
 .hud-nav a[aria-current="page"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
 .hud-status { text-align: right; }
 .hud-status .sys { font-family: var(--f-mono); font-size: 12px; letter-spacing: 0.18em; display: inline-flex; align-items: center; gap: 8px; }
-.hud-status button.link { background: none; border: 0; color: var(--dim); font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.18em; cursor: pointer; padding: 2px 0; }
+.hud-status button.link { margin-left: 12px; background: none; border: 0; color: var(--dim); font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.18em; cursor: pointer; padding: 2px 0; }
 .hud-status button.link:hover { color: var(--ice); }
 
 /* ---------- deck layout ---------- */
@@ -297,7 +297,8 @@ button { font: inherit; color: inherit; }
 }
 @media (max-width: 760px) {
   .map { display: none; }
-  .mobile-map { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+  .mobile-map { display: flex; flex-direction: column; gap: 12px; align-items: center; order: 1; }
+  .rail { order: 2; }
 }
 
 /* boot */
