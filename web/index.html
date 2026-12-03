@@ -6,17 +6,28 @@
   <meta name="referrer" content="no-referrer" />
   <title>Second Brain</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>" />
-  <link rel="stylesheet" href="./styles.css?v=20261205" />
+  <meta name="theme-color" content="#02060c" />
+  <link rel="preload" href="./fonts/rajdhani-500-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./fonts/orbitron-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="./styles.css?v=20261206" />
 </head>
 <body>
+  <!-- HUD background: hex grid, vignette, scanline (same as the HUD pages) -->
+  <div class="hud-bg" id="hud-bg" aria-hidden="true">
+    <svg xmlns="http://www.w3.org/2000/svg"><defs><pattern id="hex" width="34" height="58.9" patternUnits="userSpaceOnUse"><path d="M17 0 L34 9.8 L34 29.45 L17 39.25 L0 29.45 L0 9.8 Z M17 39.25 L17 58.9" fill="none" stroke="#3FD8FF" stroke-opacity="0.06" stroke-width="1"/></pattern></defs><rect width="100%" height="100%" fill="url(#hex)"/></svg>
+  </div>
+  <div class="hud-vignette" aria-hidden="true"></div>
+  <div class="scanline" aria-hidden="true"></div>
+
   <!-- Sign-in -->
   <main id="login-view" class="login" hidden>
     <form id="login-form" class="card login-card" autocomplete="on">
-      <h1>Second Brain</h1>
+      <div class="card-head"><h2>BILLY OS // AUTH</h2><span class="readout">SECURE LINK</span></div>
+      <h1 class="h-display">SECOND BRAIN</h1>
       <p class="muted">Sign in with your Supabase account.</p>
-      <label>Email <input id="login-email" type="email" autocomplete="username" required /></label>
-      <label>Password <input id="login-password" type="password" autocomplete="current-password" required /></label>
-      <button type="submit" class="primary">Sign in</button>
+      <label>EMAIL <input id="login-email" type="email" autocomplete="username" required /></label>
+      <label>PASSWORD <input id="login-password" type="password" autocomplete="current-password" required /></label>
+      <button type="submit" class="primary">SIGN IN</button>
       <p id="login-error" class="error" role="alert"></p>
     </form>
   </main>
@@ -24,20 +35,30 @@
   <!-- App -->
   <div id="app-view" class="app" hidden>
     <header class="topbar">
-      <div class="brand">🧠 Second Brain</div>
-      <nav id="tabs" class="tabs" role="tablist">
-        <button data-tab="dashboard" class="active">Dashboard</button>
-        <button data-tab="calls">Calls &amp; notes</button>
-        <button data-tab="tasks">Projects &amp; tasks</button>
-        <button data-tab="clients">Clients</button>
-        <button data-tab="library">Library</button>
-        <button data-tab="ask">Ask</button>
+      <div class="brand">
+        <div class="micro">BILLY OS // <span id="brand-sub">CALLS</span></div>
+        <h1>SECOND BRAIN</h1>
+      </div>
+      <!-- Same nav as the HUD pages. Buttons switch tabs in this app; links go to the HUD pages. -->
+      <nav id="tabs" class="tabs" aria-label="Main">
+        <a href="../">DECK</a>
+        <a href="../core/">HOLO CORE</a>
+        <button data-tab="calls">CALLS</button>
+        <button data-tab="tasks">TASKS</button>
+        <button data-tab="clients">CLIENTS</button>
+        <button data-tab="library">LIBRARY</button>
+        <button data-tab="ask">ASK</button>
+        <a href="../logs/">LOGS</a>
       </nav>
+      <div class="account">
+        <div id="hud-clock" class="mono dim small"></div>
+        <div class="sys"><span id="sys-dot" class="dot blink"></span><span id="sys-text">LINKING…</span></div>
+        <span id="user-email" class="muted" hidden></span><button id="sign-out" class="link">SIGN OUT</button>
+      </div>
       <form id="gsearch-form" class="gsearch" role="search">
-        <input id="gsearch-q" type="search" placeholder="Search notes… (meaning or keywords)" minlength="2" autocomplete="off" aria-label="Search" />
+        <input id="gsearch-q" type="search" placeholder="SEARCH NOTES… (MEANING OR KEYWORDS)" minlength="2" autocomplete="off" aria-label="Search" />
         <div id="gsearch-panel" class="gsearch-panel" hidden></div>
       </form>
-      <div class="account"><span id="user-email" class="muted"></span><button id="sign-out" class="ghost">Sign out</button></div>
     </header>
 
     <main class="content">
@@ -75,7 +96,7 @@
             <div id="dash-attention" class="list"></div>
           </div>
           <div class="card">
-            <div class="card-head"><h2>Digests</h2><span class="row"><button id="run-weekly" class="ghost small-btn">Run weekly review</button><a href="#" data-goto="calls:digests" class="small">View all</a></span></div>
+            <div class="card-head"><h2>Digests</h2><a href="#" data-goto="calls:digests" class="small">View all</a></div>
             <div id="dash-digests" class="list"></div>
           </div>
         </div>
@@ -120,7 +141,7 @@
           <div id="attention-list" class="list"></div>
         </div>
         <div id="calls-pane-digests" class="card" hidden>
-          <div class="card-head"><h2>Digests</h2><span class="muted small">daily (nightly job) and weekly (Mondays)</span></div>
+          <div class="card-head"><h2>Digests</h2><span class="row"><span class="muted small">daily (nightly job) and weekly (Mondays)</span><button id="run-weekly" class="ghost small-btn">Run weekly review</button></span></div>
           <div id="digests-list" class="list"></div>
         </div>
       </section>
@@ -183,6 +204,6 @@
   </aside>
 
   <div id="toast" class="toast" hidden></div>
-  <script type="module" src="./app.js?v=20261205"></script>
+  <script type="module" src="./app.js?v=20261206"></script>
 </body>
 </html>

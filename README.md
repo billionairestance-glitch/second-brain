@@ -50,6 +50,8 @@ so one sign-in covers both (the HUD's CALLS / CLIENTS / OFFERS links deep-link i
 
 A static, no-build web interface. Sign in with your Supabase account (email + password).
 
+It wears the HUD skin (same tokens, fonts in `web/fonts/`, header and nav as the HUD pages), so the whole site looks like one app. The nav is shared: DECK · HOLO CORE · CALLS · TASKS · CLIENTS · LIBRARY · ASK · LOGS. The open tab is kept in the URL hash (`#tasks`, `#calls:digests`); with no hash it opens on Calls. The old Dashboard tab is still reachable at `#dashboard` but left out of the nav (the Deck replaces it); "Run weekly review" lives in Calls → Digests.
+
 | Tab | What it does |
 |---|---|
 | Dashboard | Counts, open action items (✓ Done), recent notes, needs-attention fix-list, digests, "Run weekly review" |
@@ -259,3 +261,4 @@ web/                         classic no-build app (published at /classic/)
 - New `hud/` app (Command Deck, Holo Core map, Logs) replaces the site root; classic app moves to `/classic/` (deep links by hash).
 - Migration `20261206000100_realtime_ingest_log_tasks`: adds `ingest_log` and `tasks` to the `supabase_realtime` publication (RLS still applies).
 - Pages workflow now builds the HUD (`npm ci`, typecheck, lint, `build:pages`).
+- Classic app restyled in the HUD design (one nav, header with clock + system status, hex background) so every page matches.
