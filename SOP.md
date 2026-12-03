@@ -13,7 +13,7 @@ searched by meaning. Every AI answer links back to the note it came from.
 ## The easy way: the web app
 
 Open the Second Brain web app (GitHub Pages URL in README.md, or `python -m http.server 5173 --directory web`
-locally) and sign in. Everything below can be done there: **Calls → Record a note** (step 1), **Dashboard** (digests,
+locally) and sign in. Everything below can be done there: **Calls & notes → Record a note** (step 1), **Dashboard** (digests,
 open action items, fix-list: steps 2–4), **Clients → Pre-call brief** (step 5), plus **Search** and **Ask**.
 The curl examples below are for automation and other tools.
 
@@ -45,8 +45,9 @@ $env:INGEST_SHARED_SECRET = Read-Host "Ingest secret"   # typed, not stored
 
 ## 1. Capture after every call → `ingest`
 
-> In the web app: **Calls → Record a note** (the old Capture tab). Plan upcoming calls with **Calls → + Schedule a call**;
-> when the recording arrives it is linked automatically. Your action items from calls appear as **Tasks**.
+> In the web app: **Calls & notes → Record a note** (calls and meetings only; frameworks/offers are added in **Library**).
+> Plan upcoming calls under **Calls & notes → Upcoming**; the recording links itself when it arrives. Your action items
+> from calls appear in **Projects & tasks**; the Timeline shows projects as a Gantt chart, click one to see its tasks.
 
 Send anything worth remembering: call transcripts, meeting notes, frameworks, offers, docs.
 

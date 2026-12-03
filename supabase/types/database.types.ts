@@ -405,6 +405,8 @@ export type Database = {
       }
       frameworks: {
         Row: {
+          ai_summary: string | null
+          ai_summary_at: string | null
           body: string | null
           created_at: string
           description: string | null
@@ -417,6 +419,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ai_summary?: string | null
+          ai_summary_at?: string | null
           body?: string | null
           created_at?: string
           description?: string | null
@@ -428,6 +432,8 @@ export type Database = {
           use_when?: string | null
         }
         Update: {
+          ai_summary?: string | null
+          ai_summary_at?: string | null
           body?: string | null
           created_at?: string
           description?: string | null
@@ -644,6 +650,8 @@ export type Database = {
       }
       offers: {
         Row: {
+          ai_summary: string | null
+          ai_summary_at: string | null
           created_at: string
           deliverables: NonNullable<Json>
           description: string | null
@@ -657,6 +665,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ai_summary?: string | null
+          ai_summary_at?: string | null
           created_at?: string
           deliverables?: NonNullable<Json>
           description?: string | null
@@ -669,6 +679,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          ai_summary?: string | null
+          ai_summary_at?: string | null
           created_at?: string
           deliverables?: NonNullable<Json>
           description?: string | null

@@ -16,6 +16,7 @@ import { ClaudeUnavailable, claudeConfigured } from "../_shared/claude.ts";
 import { addDays, adminClient, authorize, CORS_HEADERS, errorMessage, json, localDate, logEvent } from "../_shared/core.ts";
 import { embedPendingChunks, rebuildNoteChunks, requestEmbeddingRun } from "../_shared/embeddings.ts";
 import { fallbackSummary } from "../_shared/summary.ts";
+import { writeLibrarySummary } from "../_shared/library_ai.ts";
 import { runWeeklyReview } from "../_shared/weekly.ts";
 
 const TIME_BUDGET_MS = Number(Deno.env.get("NIGHTLY_TIME_BUDGET_MS") ?? 120_000);
@@ -58,6 +59,8 @@ Deno.serve(async (req) => {
     embedded_chunks: 0,
     tagged_notes: 0,
     fallback_summaries: 0,
+    library_summaries: 0,
+    library_summary_skipped: null as string | null,
     tag_skipped_reason: null as string | null,
     embedding_backlog: false,
     errors: [] as { step: string; note_id?: string; error: string }[],
@@ -140,6 +143,38 @@ Deno.serve(async (req) => {
     }
   } catch (e) {
     stats.errors.push({ step: "summary", error: errorMessage(e) });
+  }
+
+  // (f) frameworks / offers without an AI summary (Claude was down when they were saved): max 20 per run
+  if (!claudeConfigured()) {
+    stats.library_summary_skipped = "ANTHROPIC_API_KEY not set";
+  } else {
+    try {
+      const [fw, of] = await Promise.all([
+        db.from("frameworks").select("id, description, use_when").is("ai_summary", null).limit(20),
+        db.from("offers").select("id, description, ideal_client").is("ai_summary", null).limit(20),
+      ]);
+      if (fw.error) throw fw.error;
+      if (of.error) throw of.error;
+      const todo = [
+        ...(fw.data ?? []).map((r) => ({ kind: "framework" as const, r })),
+        ...(of.data ?? []).map((r) => ({ kind: "offer" as const, r })),
+      ].slice(0, 20);
+      for (const { kind, r } of todo) {
+        if (Date.now() > deadline - TAG_RESERVE_MS) break;
+        try {
+          if (await writeLibrarySummary(db, kind, r.id, r)) stats.library_summaries++;
+        } catch (e) {
+          if (e instanceof ClaudeUnavailable) {
+            stats.library_summary_skipped = e.message;
+            break;
+          }
+          stats.errors.push({ step: "library_summary", error: errorMessage(e) });
+        }
+      }
+    } catch (e) {
+      stats.errors.push({ step: "library_summary", error: errorMessage(e) });
+    }
   }
 
   // (d) daily digest (upsert: re-runs append to content.runs instead of duplicating)

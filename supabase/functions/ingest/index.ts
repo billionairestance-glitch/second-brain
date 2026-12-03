@@ -7,8 +7,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { AdapterNotConfigured, ADAPTERS, type IngestPayload, SOURCE_TYPES } from "../_shared/adapters.ts";
 import { tagNote } from "../_shared/autotag.ts";
-import { fallbackSummary } from "../_shared/summary.ts";
-import { claudeConfigured } from "../_shared/claude.ts";
+import { fallbackSummary, type LibraryFields, type LibraryKind, needsLibrarySummary } from "../_shared/summary.ts";
+import { ClaudeUnavailable, claudeConfigured } from "../_shared/claude.ts";
+import { writeLibrarySummary } from "../_shared/library_ai.ts";
 import {
   adminClient,
   authorize,
@@ -84,7 +85,9 @@ async function upsertLibraryRow(
     typeof v === "string" && v.trim() ? scanAndRedact(v).text.trim().slice(0, max) : null;
   const lib = library ?? {};
   const name = clean(lib.name, 300) ?? title;
-  const { data } = await db.from(table).select("id").eq("note_id", noteId).maybeSingle();
+  const { data } = await db.from(table)
+    .select(table === "frameworks" ? "id, description, use_when, ai_summary" : "id, description, ideal_client, ai_summary")
+    .eq("note_id", noteId).maybeSingle();
   const row: Record<string, unknown> = table === "frameworks"
     ? {
       name,
@@ -102,8 +105,26 @@ async function upsertLibraryRow(
         .map((d) => clean(d, 500)).filter((d): d is string => !!d),
       note_id: noteId,
     };
-  const res = data ? await db.from(table).update(row).eq("id", data.id) : await db.from(table).insert(row);
+  const kind = type as LibraryKind;
+  // deno-lint-ignore no-explicit-any
+  const prev = (data ?? null) as any;
+  const needs = needsLibrarySummary(kind, prev, row as LibraryFields);
+  // Source text changed: drop the stale summary now; a new one is written below (or nightly, if Claude is down).
+  if (needs && prev?.ai_summary) Object.assign(row, { ai_summary: null, ai_summary_at: null });
+  const res = data
+    ? await db.from(table).update(row).eq("id", prev.id).select("id").single()
+    : await db.from(table).insert(row).select("id").single();
   if (res.error) throw res.error;
+  if (!needs) return;
+  try {
+    await writeLibrarySummary(db, kind, res.data.id, row);
+  } catch (e) {
+    if (e instanceof ClaudeUnavailable) {
+      await logEvent(db, "info", "ai_summary_skipped", { table, reason: e.reason });
+    } else {
+      await logEvent(db, "warn", "ai_summary_failed", { table, error: errorMessage(e).slice(0, 300) });
+    }
+  }
 }
 
 Deno.serve(async (req) => {

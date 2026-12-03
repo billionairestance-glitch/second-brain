@@ -157,16 +157,20 @@ const loaders = {
   dashboard: loadDashboard,
   calls: loadCalls,
   tasks: loadTasksTab,
-  notes: loadNotesTab,
   clients: loadClientsTab,
   library: loadLibrary,
   ask: () => $("#ask-q").focus(),
 };
 
+let currentTab = "dashboard";
+const refreshTab = () => Promise.resolve().then(() => loaders[currentTab]?.()).catch((e) => toast(e.message));
+
 function showTab(name, sub) {
+  currentTab = name;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((s) => (s.hidden = s.id !== `tab-${name}`));
-  if (name === "notes" && sub) notesSub = sub;
+  if (name === "calls" && sub) callsSub = sub;
+  if (name === "tasks" && sub) taskView = sub;
   Promise.resolve()
     .then(() => loaders[name]?.())
     .catch((e) => toast(e.message));
@@ -204,7 +208,6 @@ function setSeg(seg, v) {
 let clients = [];
 async function loadClients() {
   clients = must(await sb.from("clients").select("id, name, company, status, industry, notes").order("name"));
-  fill($("#ask-client"), h("option", { value: "" }, "All clients"), clients.map((c) => h("option", { value: c.id }, c.name)));
   for (const sel of ["#nf-client", "#task-f-client"]) {
     const s = $(sel);
     const v = s.value;
@@ -254,6 +257,8 @@ async function openNote(id) {
         .eq("id", id)
         .single(),
     );
+    // Frameworks / offers live in the Library, not as notes.
+    if (["framework", "offer"].includes(n.sources?.type)) return openLibraryItem(n.sources.type, n.id);
     const call = (n.calls ?? [])[0];
     const tags = (n.note_tags ?? []).filter((t) => t.tags);
     fill(
@@ -446,7 +451,7 @@ async function loadDashboard() {
     sb.from("tasks").select("*").order("position"),
     sb.from("scheduled_calls").select("*").eq("status", "scheduled").gte("starts_at", addDays(0, new Date(now - 3 * 3600e3)).toISOString())
       .lte("starts_at", addDays(14).toISOString()).order("starts_at"),
-    sb.from("v_recent_notes").select("*").gte("note_date", isoDay(addDays(-14))).limit(12),
+    sb.from("v_recent_notes").select("*").gte("note_date", isoDay(addDays(-14))).not("source_type", "in", "(framework,offer)").limit(12),
     sb.from("v_untagged_or_stale").select("*"),
     sb.from("digests").select("*").order("period_start", { ascending: false }).limit(4),
   ]);
@@ -461,10 +466,10 @@ async function loadDashboard() {
   const stat = (num, lbl, cls = "", goto) =>
     h("a", { class: `stat ${cls}`, href: "#", "data-goto": goto }, h("div", { class: "num" }, num), h("div", { class: "lbl" }, lbl));
   fill($("#stats"),
-    stat(open.length, "my open tasks", "", "tasks"),
-    stat(overdue, "overdue", overdue ? "warn" : "", "tasks"),
-    stat(att.length, "need attention", att.length ? "warn" : "", "notes:attention"),
-    stat(thisWeek, "calls this week", "", "calls"));
+    stat(open.length, "my open tasks", "", "tasks:board"),
+    stat(overdue, "overdue", overdue ? "warn" : "", "tasks:list"),
+    stat(att.length, "need attention", att.length ? "warn" : "", "calls:attention"),
+    stat(thisWeek, "calls this week", "", "calls:upcoming"));
 
   // projects (only if any)
   const active = projects.filter((p) => p.status !== "done");
@@ -472,7 +477,7 @@ async function loadDashboard() {
   fill($("#dash-projects"), active.map((p) => {
     const pt = dashTasks.filter((t) => t.project_id === p.id);
     const done = pt.filter((t) => t.status === "done").length;
-    return h("div", { class: "project clickable", onclick: () => projectForm(p, p.client_id, loadDashboard) },
+    return h("div", { class: "project clickable", onclick: () => projectPanel(p.id) },
       h("div", { class: "title" }, p.name),
       h("div", { class: "meta" }, clientName(p.client_id) && badge(clientName(p.client_id)), badge(p.status, p.status === "active" ? "ok" : "neutral"),
         p.end_date && `ends ${fmtDate(p.end_date)}`),
@@ -692,8 +697,9 @@ function taskEditor(t, defaults, reload) {
   $("#te-title").focus();
 }
 
-let taskView = "board";
+let taskView = "timeline";
 let tasksCache = [];
+$("#new-project").addEventListener("click", () => projectForm(null, $("#task-f-client").value || null, loadTasksTab));
 bindSeg($("#task-view"), (v) => {
   taskView = v;
   renderTasksTab();
@@ -707,9 +713,168 @@ function renderTasksTab() {
   const showDone = $("#task-f-done").checked;
   const list = tasksCache.filter((t) => (!c || t.client_id === c) && (!p || t.project_id === p));
   const box = $("#tasks-view");
-  if (taskView === "calendar") renderCalendar(box, showDone ? list : list.filter((t) => t.status !== "done"), loadTasksTab);
+  setSeg($("#task-view"), taskView);
+  if (taskView === "timeline") {
+    const ps = projects.filter((x) => (!c || x.client_id === c) && (!p || x.id === p) && (showDone || x.status !== "done"));
+    renderGantt(box, ps, tasksCache);
+  } else if (taskView === "calendar") renderCalendar(box, showDone ? list : list.filter((t) => t.status !== "done"), loadTasksTab);
   else if (taskView === "list") renderList(box, showDone ? list : list.filter((t) => t.status !== "done"), loadTasksTab);
   else renderBoard(box, showDone ? list : list.filter((t) => t.status !== "done" || (t.completed_at && new Date(t.completed_at) > addDays(-7))), loadTasksTab);
+}
+
+// ---- Gantt (projects timeline): plain divs, positions in % of the visible range ----
+let ganttStart = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
+let ganttMonths = 6;
+const dayMs = 86400e3;
+const parseDay = (d) => new Date(`${d}T00:00:00`);
+
+function renderGantt(box, ps, tasks) {
+  const start = ganttStart;
+  const end = new Date(start.getFullYear(), start.getMonth() + ganttMonths, 1);
+  const span = end - start;
+  const pct = (d) => ((d - start) / span) * 100;
+  const clamp = (x) => Math.max(0, Math.min(100, x));
+  const months = Array.from({ length: ganttMonths }, (_, i) => new Date(start.getFullYear(), start.getMonth() + i, 1));
+  const todayPct = pct(parseDay(today()));
+  const todayLine = todayPct >= 0 && todayPct <= 100 ? h("div", { class: "g-today", style: `left:${todayPct}%` }) : null;
+  const dated = ps.filter((p) => p.start_date && p.end_date);
+  const undated = ps.filter((p) => !(p.start_date && p.end_date));
+
+  const rows = dated.map((p) => {
+    const s = parseDay(p.start_date), e = new Date(parseDay(p.end_date).getTime() + dayMs);
+    const l = clamp(pct(s)), r = clamp(pct(e));
+    const visible = r > l;
+    const pt = tasks.filter((t) => t.project_id === p.id);
+    const done = pt.filter((t) => t.status === "done").length;
+    const dots = pt.filter((t) => t.due_date).map((t) => {
+      const x = pct(new Date(parseDay(t.due_date).getTime() + dayMs / 2));
+      return x >= 0 && x <= 100
+        ? h("span", {
+          class: `g-dot ${t.status === "done" ? "done" : t.due_date < today() ? "overdue" : ""}`,
+          style: `left:${x}%`,
+          title: `${t.title} · due ${fmtDate(t.due_date)}`,
+          onclick: (ev) => (ev.stopPropagation(), taskEditor(t, {}, loadTasksTab)),
+        })
+        : null;
+    });
+    return h("div", { class: "g-row" },
+      h("div", { class: "g-label clickable", onclick: () => projectPanel(p.id) },
+        h("div", { class: "title" }, p.name),
+        h("div", { class: "muted small" }, `${fmtDate(p.start_date)} → ${fmtDate(p.end_date)} · ${done}/${pt.length} done`)),
+      h("div", { class: "g-track" },
+        months.map((m) => h("div", { class: "g-month-line", style: `left:${pct(m)}%` })),
+        todayLine?.cloneNode(),
+        visible
+          ? h("div", {
+            class: `g-bar ${p.status}`,
+            style: `left:${l}%;width:${r - l}%`,
+            title: `${p.name}: ${fmtDate(p.start_date)} → ${fmtDate(p.end_date)}`,
+            onclick: () => projectPanel(p.id),
+          }, h("span", {}, clientName(p.client_id) ?? p.name))
+          : h("div", { class: "muted small g-out" }, s >= end ? "starts later →" : "← ended earlier"),
+        dots));
+  });
+
+  const nav = (n) => () => {
+    ganttStart = new Date(ganttStart.getFullYear(), ganttStart.getMonth() + n, 1);
+    renderGantt(box, ps, tasks);
+  };
+  fill(box,
+    h("div", { class: "cal-nav" },
+      h("button", { class: "ghost small-btn", onclick: nav(-1) }, "‹"),
+      h("strong", {}, `${months[0].toLocaleDateString(undefined, { month: "short", year: "numeric" })} – ${months.at(-1).toLocaleDateString(undefined, { month: "short", year: "numeric" })}`),
+      h("button", { class: "ghost small-btn", onclick: nav(1) }, "›"),
+      h("button", { class: "ghost small-btn", onclick: () => ((ganttStart = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1)), renderGantt(box, ps, tasks)) }, "Today"),
+      h("div", { class: "seg" }, [3, 6, 12].map((n) => h("button", {
+        class: n === ganttMonths ? "on" : "",
+        onclick: () => ((ganttMonths = n), renderGantt(box, ps, tasks)),
+      }, `${n} mo`))),
+      h("span", { class: "muted small" }, "dots = task due dates · click a bar to open the project")),
+    dated.length
+      ? h("div", { class: "gantt" },
+        h("div", { class: "g-row g-head" },
+          h("div", { class: "g-label muted small" }, "Project"),
+          h("div", { class: "g-track" }, months.map((m) =>
+            h("div", { class: "g-month", style: `left:${pct(m)}%;width:${pct(new Date(m.getFullYear(), m.getMonth() + 1, 1)) - pct(m)}%` },
+              m.toLocaleDateString(undefined, { month: "short" }))), todayLine)),
+        rows)
+      : empty("No projects with start and end dates yet."),
+    undated.length
+      ? h("div", { class: "section" }, h("h3", {}, "Projects without dates"),
+        h("div", { class: "list" }, undated.map((p) =>
+          h("div", { class: "item" }, h("div", { class: "main" },
+            h("div", { class: "title", onclick: () => projectPanel(p.id) }, p.name),
+            h("div", { class: "meta" }, clientName(p.client_id) && badge(clientName(p.client_id)), badge(p.status, "neutral"),
+              link("set dates", () => projectForm(p, p.client_id, loadTasksTab))))))))
+      : null);
+}
+
+// ---- Project panel (drawer): details, progress, linked tasks ----
+async function projectPanel(id) {
+  openDrawer(loading());
+  try {
+    await loadProjects();
+    const p = projects.find((x) => x.id === id);
+    if (!p) throw new Error("Project not found");
+    const all = must(await sb.from("tasks").select("*").order("position"));
+    const pt = all.filter((t) => t.project_id === id)
+      .sort((a, b) => (a.status === "done") - (b.status === "done") || (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
+    const unlinked = all.filter((t) => !t.project_id && t.status !== "done");
+    const done = pt.filter((t) => t.status === "done").length;
+    const reopen = () => {
+      projectPanel(id);
+      refreshTab();
+    };
+    const linkSel = h("select", {}, h("option", { value: "" }, "Choose a task…"), unlinked.map((t) => h("option", { value: t.id }, t.title)));
+    fill($("#drawer-body"),
+      h("h2", {}, p.name),
+      h("div", { class: "meta", style: "margin-top:6px" },
+        clientName(p.client_id) && badge(clientName(p.client_id)), badge(p.status, p.status === "active" ? "ok" : "neutral"),
+        (p.start_date || p.end_date) && `${fmtDate(p.start_date) || "…"} → ${fmtDate(p.end_date) || "…"}`),
+      p.description && h("p", { class: "muted" }, p.description),
+      h("div", { class: "row" }, h("button", { class: "ghost small-btn", onclick: () => projectForm(p, p.client_id, reopen) }, "Edit project")),
+      h("div", { class: "section" },
+        h("div", { class: "meta" }, `${done} of ${pt.length} task(s) done`),
+        h("div", { class: "bar" }, h("span", { style: `width:${pt.length ? Math.round((done / pt.length) * 100) : 0}%` }))),
+      h("div", { class: "section" },
+        h("div", { class: "card-head" }, h("h3", {}, "Tasks"),
+          h("button", { class: "primary small-btn", onclick: () => taskEditor(null, { project_id: p.id, client_id: p.client_id }, reopen) }, "+ Add task")),
+        pt.length
+          ? h("div", { class: "list" }, pt.map((t) =>
+            h("div", { class: "item" },
+              h("select", {
+                class: "status-sel",
+                onchange: async (e) => {
+                  const { error } = await sb.rpc("set_task_status", { p_task_id: t.id, p_status: e.target.value });
+                  if (error) toast(error.message);
+                  reopen();
+                },
+              }, STATUSES.map(([v, n]) => h("option", { value: v, selected: v === t.status }, n))),
+              h("div", { class: "main clickable", onclick: () => taskEditor(t, {}, reopen) },
+                h("div", { class: `title${t.status === "done" ? " struck" : ""}` }, t.title),
+                h("div", { class: "meta" },
+                  t.due_date && badge(fmtDate(t.due_date), t.status !== "done" && t.due_date < today() ? "bad" : "warn"),
+                  t.source === "call" && badge("from call", "neutral")),
+                t.description && h("div", { class: "excerpt clamp" }, t.description)))))
+          : empty("No tasks linked yet."),
+        h("div", { class: "row", style: "margin-top:10px" },
+          h("label", { class: "grow" }, "Link existing task", linkSel),
+          h("button", {
+            class: "ghost small-btn",
+            onclick: async () => {
+              const t = unlinked.find((x) => x.id === linkSel.value);
+              if (!t) return toast("Choose a task first");
+              const row = { project_id: p.id };
+              if (!t.client_id && p.client_id) row.client_id = p.client_id;
+              const { error } = await sb.from("tasks").update(row).eq("id", t.id);
+              if (error) return toast(error.message);
+              toast("Task linked");
+              reopen();
+            },
+          }, "Link"))));
+  } catch (e) {
+    fill($("#drawer-body"), h("p", { class: "error" }, e.message));
+  }
 }
 
 async function loadTasksTab() {
@@ -734,34 +899,71 @@ async function loadTasksTab() {
         a.source_url && extLink(a.source_url, "▶ recording"))))));
 }
 
-// ---------- calls ----------
+// ---------- calls & notes ----------
+let callsSub = "upcoming";
+bindSeg($("#calls-sub"), (v) => {
+  callsSub = v;
+  loadCalls();
+});
+
 async function loadCalls() {
-  if (!$("#cap-date").value) $("#cap-date").value = today();
+  setSeg($("#calls-sub"), callsSub);
+  const panes = { upcoming: "#calls-pane-upcoming", calls: "#calls-pane-calls", record: "#capture-form", attention: "#calls-pane-attention", digests: "#calls-pane-digests" };
+  for (const [k, sel] of Object.entries(panes)) $(sel).hidden = k !== callsSub;
+  if (callsSub === "record") {
+    if (!$("#cap-date").value) $("#cap-date").value = today();
+    return $("#cap-content").focus();
+  }
+  if (callsSub === "attention") return loadAttention();
+  if (callsSub === "digests") return loadDigests();
+  if (callsSub === "calls") return loadCallNotes();
   fill($("#calls-upcoming"), loading());
-  fill($("#calls-previous"), loading());
-  const [up, calls, callNotes] = await Promise.all([
-    sb.from("scheduled_calls").select("*").eq("status", "scheduled").gte("starts_at", new Date(Date.now() - 3 * 3600e3).toISOString()).order("starts_at"),
-    sb.from("calls").select("id, call_date, attendees, client_id, note_id, notes(title, summary), sources(url, occurred_at)").order("call_date", { ascending: false }).limit(100),
-    sb.from("notes").select("id, title, summary, note_date, client_id, sources!inner(type, url)").in("sources.type", ["call", "meeting_note"])
-      .order("note_date", { ascending: false }).limit(200),
-  ]);
-  const ups = must(up);
+  const ups = must(await sb.from("scheduled_calls").select("*").eq("status", "scheduled")
+    .gte("starts_at", new Date(Date.now() - 3 * 3600e3).toISOString()).order("starts_at"));
   fill($("#calls-upcoming"), ups.length ? ups.map((s) => scheduledItem(s, loadCalls)) : empty("Nothing scheduled. Use “+ Schedule a call”."));
-  const cs = must(calls);
-  const callNoteIds = new Set(cs.map((c) => c.note_id));
-  const otherNotes = must(callNotes).filter((n) => !callNoteIds.has(n.id));
-  $("#calls-count").textContent = `${cs.length} recorded call(s) · ${otherNotes.length} other call note(s)`;
-  fill($("#calls-previous"),
-    cs.length ? cs.map((c) =>
-      h("div", { class: "item" }, h("div", { class: "main" },
-        h("div", { class: "title", onclick: () => openNote(c.note_id) }, c.notes?.title ?? "Call"),
-        h("div", { class: "meta" }, fmtDate(c.sources?.occurred_at ?? c.call_date), badge("call", "neutral"), clientName(c.client_id) && badge(clientName(c.client_id)),
-          extLink(c.sources?.url, "▶ recording")),
-        c.attendees?.length ? h("div", { class: "meta" }, "With: ", c.attendees.map((a) => a.name || a.email).filter(Boolean).join(", ")) : null,
-        c.notes?.summary && h("div", { class: "excerpt clamp" }, c.notes.summary))))
-      : empty("No recorded calls yet."),
-    otherNotes.length ? [h("h3", { class: "sub" }, "Other call & meeting notes"),
-      otherNotes.map((n) => noteItem({ ...n, source_type: n.sources?.type }))] : null);
+}
+
+$("#notes-filter").addEventListener("change", () => loadCallNotes());
+$("#notes-filter").addEventListener("submit", (e) => (e.preventDefault(), loadCallNotes()));
+
+// One list: recorded calls (with attendees + recording) and manual call / meeting notes. Newest first.
+async function loadCallNotes() {
+  const tagSel = $("#nf-tag");
+  if (tagSel.options.length <= 1) {
+    const tags = must(await sb.from("tags").select("id, name, kind").in("kind", ["topic", "custom", "date"]).order("kind").order("name"));
+    fill(tagSel, h("option", { value: "" }, "All tags"), tags.map((t) => h("option", { value: t.id }, `${t.kind}: ${t.name}`)));
+  }
+  const out = $("#notes-list");
+  fill(out, loading());
+  let q = sb.from("notes")
+    .select("id, title, summary, note_date, client_id, sources!inner(type, url, origin, occurred_at), calls(attendees), note_tags(tags(name, kind))")
+    .in("sources.type", ["call", "meeting_note"])
+    .order("note_date", { ascending: false }).limit(300);
+  const c = $("#nf-client").value, tag = $("#nf-tag").value, from = $("#nf-from").value, to = $("#nf-to").value;
+  if (c) q = q.eq("client_id", c);
+  if (from) q = q.gte("note_date", from);
+  if (to) q = q.lte("note_date", to);
+  if (tag) {
+    const ids = must(await sb.from("note_tags").select("note_id").eq("tag_id", tag)).map((r) => r.note_id);
+    q = q.in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
+  }
+  const rows = must(await q);
+  const recorded = rows.filter((n) => n.calls?.length).length;
+  $("#notes-count").textContent = `${rows.length} item(s) · ${recorded} recorded call(s)`;
+  fill(out, rows.length
+    ? rows.map((n) => {
+      const attendees = (n.calls?.[0]?.attendees ?? []).map((a) => a.name || a.email).filter(Boolean);
+      const topics = (n.note_tags ?? []).filter((x) => x.tags?.kind === "topic").map((x) => x.tags.name);
+      return h("div", { class: "item" }, h("div", { class: "main" },
+        h("div", { class: "title", onclick: () => openNote(n.id) }, n.title),
+        h("div", { class: "meta" }, fmtDate(n.sources?.occurred_at ?? n.note_date),
+          badge(n.calls?.length ? "recorded call" : n.sources.type.replace("_", " "), "neutral"),
+          clientName(n.client_id) && badge(clientName(n.client_id)), extLink(n.sources?.url, "▶ recording")),
+        attendees.length ? h("div", { class: "meta" }, "With: ", attendees.join(", ")) : null,
+        n.summary && h("div", { class: "excerpt clamp" }, n.summary),
+        topics.length ? h("div", { class: "tagrow" }, topics.map((t) => badge(t))) : null));
+    })
+    : empty("No calls or notes match these filters."));
 }
 
 $("#new-call").addEventListener("click", () => scheduleForm(null, loadCalls));
@@ -838,52 +1040,6 @@ $("#capture-form").addEventListener("submit", async (e) => {
   }
 });
 
-// ---------- notes tab ----------
-let notesSub = "notes";
-bindSeg($("#notes-sub"), (v) => {
-  notesSub = v;
-  loadNotesTab();
-});
-$("#notes-filter").addEventListener("change", () => loadNotesList());
-$("#notes-filter").addEventListener("submit", (e) => (e.preventDefault(), loadNotesList()));
-
-async function loadNotesTab() {
-  setSeg($("#notes-sub"), notesSub);
-  for (const p of ["notes", "attention", "digests"]) $(`#notes-pane-${p}`).hidden = p !== notesSub;
-  if (notesSub === "attention") return loadAttention();
-  if (notesSub === "digests") return loadDigests();
-  const tagSel = $("#nf-tag");
-  if (tagSel.options.length <= 1) {
-    const tags = must(await sb.from("tags").select("id, name, kind").order("kind").order("name"));
-    fill(tagSel, h("option", { value: "" }, "All tags"), tags.map((t) => h("option", { value: t.id }, `${t.kind}: ${t.name}`)));
-  }
-  return loadNotesList();
-}
-
-async function loadNotesList() {
-  const out = $("#notes-list");
-  fill(out, loading());
-  let q = sb.from("notes").select("id, title, summary, note_date, client_id, sources!inner(type, url), note_tags(tags(name, kind))")
-    .order("note_date", { ascending: false }).limit(300);
-  const c = $("#nf-client").value, t = $("#nf-type").value, tag = $("#nf-tag").value, from = $("#nf-from").value, to = $("#nf-to").value;
-  if (c) q = q.eq("client_id", c);
-  if (t) q = q.eq("sources.type", t);
-  if (from) q = q.gte("note_date", from);
-  if (to) q = q.lte("note_date", to);
-  if (tag) {
-    const ids = must(await sb.from("note_tags").select("note_id").eq("tag_id", tag)).map((r) => r.note_id);
-    q = q.in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
-  }
-  const rows = must(await q);
-  $("#notes-count").textContent = `${rows.length} note(s)`;
-  fill(out, rows.length
-    ? rows.map((n) => noteItem({
-      ...n, source_type: n.sources?.type,
-      tags: (n.note_tags ?? []).filter((x) => x.tags?.kind === "topic").map((x) => x.tags.name),
-    }))
-    : empty("No notes match these filters."));
-}
-
 async function loadAttention() {
   fill($("#attention-list"), loading());
   const att = must(await sb.from("v_untagged_or_stale").select("*"));
@@ -904,7 +1060,6 @@ $("#ask-form").addEventListener("submit", async (e) => {
   btn.disabled = true;
   fill(out, h("div", { class: "card" }, h("div", { class: "spinner" }, "Thinking… (searching your notes, then asking Claude)")));
   const body = { question: $("#ask-q").value.trim() };
-  if ($("#ask-client").value) body.client_id = $("#ask-client").value;
   try {
     const r = await invoke("ask", body);
     const byRef = new Map((r.citations ?? []).map((c) => [c.ref, c]));
@@ -984,7 +1139,7 @@ async function showClient(id) {
         const pt = counts.filter((t) => t.project_id === p.id);
         const open = pt.filter((t) => t.status !== "done").length;
         return h("div", { class: "item" }, h("div", { class: "main" },
-          h("div", { class: "title", onclick: () => projectForm(p, id, reloadClient) }, p.name),
+          h("div", { class: "title", onclick: () => projectPanel(p.id) }, p.name),
           h("div", { class: "meta" }, badge(p.status, p.status === "active" ? "ok" : "neutral"),
             (p.start_date || p.end_date) && `${fmtDate(p.start_date) || "…"} → ${fmtDate(p.end_date) || "…"}`,
             `${open} open / ${pt.length} task(s)`,
@@ -1091,27 +1246,35 @@ function renderBrief(box, b) {
 
 // ---------- library ----------
 let offersCache = [];
+let frameworksCache = [];
+const aiSummaryBlock = (x) =>
+  x.ai_summary
+    ? h("div", { class: "ai-summary" }, h("span", { class: "badge" }, "AI summary"), " ", x.ai_summary)
+    : h("div", { class: "muted small" }, "AI summary pending: needs Anthropic credits");
+
 async function loadLibrary() {
   fill($("#frameworks"), loading());
   fill($("#offers"), loading());
-  const [fw, of] = await Promise.all([
-    sb.from("frameworks").select("id, name, description, use_when, body, note_id, framework_offers(offer_id)").order("name"),
-    sb.from("offers").select("id, name, description, price_range, ideal_client, deliverables, note_id").order("name"),
+  const [fw, of, us] = await Promise.all([
+    sb.from("frameworks").select("id, name, description, ai_summary, use_when, body, note_id, framework_offers(offer_id)").order("name"),
+    sb.from("offers").select("id, name, description, ai_summary, price_range, ideal_client, deliverables, note_id").order("name"),
+    sb.from("v_frameworks_library").select("framework_id, usage_count, last_used"),
   ]);
-  const usage = new Map(must(await sb.from("v_frameworks_library").select("framework_id, usage_count, last_used")).map((u) => [u.framework_id, u]));
-  const fws = must(fw);
+  const usage = new Map(must(us).map((u) => [u.framework_id, u]));
+  frameworksCache = must(fw);
   offersCache = must(of);
   const offerName = (id) => offersCache.find((o) => o.id === id)?.name;
   fill($("#frameworks"),
-    fws.length
-      ? fws.map((f) =>
+    frameworksCache.length
+      ? frameworksCache.map((f) =>
         h("div", { class: "item" },
           h("button", { class: "ghost small-btn", onclick: () => libraryForm("framework", f) }, "Edit"),
           h("div", { class: "main" },
-            h("div", { class: "title", onclick: () => f.note_id && openNote(f.note_id) }, f.name),
+            h("div", { class: "title", onclick: () => openLibraryItem("framework", f.note_id) }, f.name),
             h("div", { class: "meta" }, `used ${usage.get(f.id)?.usage_count ?? 0}×`, usage.get(f.id)?.last_used && `last ${fmtDate(usage.get(f.id).last_used)}`,
               (f.framework_offers ?? []).map((x) => badge(offerName(x.offer_id)))),
-            f.use_when && h("div", { class: "excerpt" }, `Use when: ${f.use_when}`))))
+            f.description && h("div", { class: "excerpt clamp" }, f.description),
+            aiSummaryBlock(f))))
       : empty("No frameworks yet. Use “+ Add framework”."));
   fill($("#offers"),
     offersCache.length
@@ -1119,13 +1282,42 @@ async function loadLibrary() {
         h("div", { class: "item" },
           h("button", { class: "ghost small-btn", onclick: () => libraryForm("offer", o) }, "Edit"),
           h("div", { class: "main" },
-            h("div", { class: "title", onclick: () => o.note_id && openNote(o.note_id) }, o.name),
+            h("div", { class: "title", onclick: () => openLibraryItem("offer", o.note_id) }, o.name),
             h("div", { class: "meta" }, o.price_range && badge(o.price_range, "neutral")),
-            o.ideal_client && h("div", { class: "excerpt" }, `Ideal client: ${o.ideal_client}`))))
+            o.description && h("div", { class: "excerpt clamp" }, o.description),
+            aiSummaryBlock(o))))
       : empty("No offers yet. Use “+ Add offer”."));
 }
 $("#add-framework").addEventListener("click", () => libraryForm("framework", null));
 $("#add-offer").addEventListener("click", () => libraryForm("offer", null));
+
+// Read-only view of a framework / offer (also what search results and Ask citations open).
+async function openLibraryItem(kind, noteId) {
+  openDrawer(loading());
+  try {
+    const isFw = kind === "framework";
+    const x = must(await sb.from(isFw ? "frameworks" : "offers")
+      .select(isFw ? "*, framework_offers(offers(name))" : "*, framework_offers(frameworks(name))").eq("note_id", noteId).single());
+    const sec = (t, v) => (v ? h("div", { class: "section" }, h("h3", {}, t), h("div", { class: "note-body" }, v)) : null);
+    const links = (x.framework_offers ?? []).map((l) => (isFw ? l.offers?.name : l.frameworks?.name)).filter(Boolean);
+    fill($("#drawer-body"),
+      h("h2", {}, x.name),
+      h("div", { class: "meta", style: "margin-top:6px" }, badge(kind), x.price_range && badge(x.price_range, "neutral"), links.map((n) => badge(n, "neutral"))),
+      h("div", { class: "section" }, h("h3", {}, "Description"), h("div", { class: "excerpt" }, x.description ?? "")),
+      h("div", { class: "section" }, aiSummaryBlock(x)),
+      isFw ? [sec("Use when", x.use_when), sec("Steps", x.body)]
+        : [sec("Ideal client", x.ideal_client), x.deliverables?.length ? h("div", { class: "section" }, h("h3", {}, "Deliverables"), h("ul", { class: "plain" }, x.deliverables.map((d) => h("li", {}, d)))) : null],
+      h("div", { class: "row section" }, h("button", {
+        class: "ghost small-btn",
+        onclick: async () => {
+          if (!offersCache.length && isFw) await loadLibrary();
+          libraryForm(kind, isFw ? { ...x, framework_offers: (frameworksCache.find((f) => f.id === x.id)?.framework_offers ?? []) } : x);
+        },
+      }, "Edit")));
+  } catch (e) {
+    fill($("#drawer-body"), h("p", { class: "error" }, e.message));
+  }
+}
 
 // Add/edit goes through ingest (secret scan, chunks, embeddings). Edits re-ingest with the item's
 // existing origin + external_id, so the same note/row is updated in place.
@@ -1137,7 +1329,7 @@ function libraryForm(kind, item) {
   const form = h("form", { class: "stack" },
     h("h2", {}, `${item ? "Edit" : "Add"} ${kind}`),
     field("Name", input("lf-name", { required: true, value: v.name ?? "", maxlength: 200 })),
-    ta("lf-desc", "Description", v.description, 3),
+    field("Description", h("textarea", { id: "lf-desc", rows: 4, required: true }, v.description ?? "")),
     isFw
       ? [ta("lf-use", "Use when", v.use_when, 2), ta("lf-body", "Steps / body", v.body, 8),
         h("fieldset", { class: "multi" }, h("legend", {}, "Linked offers"),

@@ -62,7 +62,7 @@ The Dashboard counts only **your** open action items; items owned by other peopl
 | `notes` | clean unit: title, summary, body, note_date, client; `fts` (full-text); `embedded_at` / `tagged_at` / `content_updated_at` drive re-processing |
 | `chunks` | ~400-token chunks, `embedding vector(384)` (HNSW cosine), `fts` |
 | `calls` | per call/meeting: attendees, action_items (`id, text, owner, due, done`), decisions |
-| `frameworks`, `offers` | library; each linked to a searchable note (`note_id`) |
+| `frameworks`, `offers` | library; each linked to a hidden searchable note (`note_id`); `ai_summary` = Claude summary of the description (ingest on save, nightly backfill) |
 | `tags`, `note_tags` | kinds `source` / `date` (code), `topic` (AI), `custom` (you); `added_by` = system/ai/manual |
 | `framework_offers`, `client_frameworks` | links (usage counts) |
 | `ingest_log` | audit: ingested, duplicate_skipped, secret_redacted(_db), errors, job runs. Never secret values |
@@ -221,3 +221,13 @@ supabase/types/              generated TypeScript types
 - **Library:** add / edit frameworks and offers through `ingest` (`library` payload; edits re-ingest the same `external_id`), linked offers multiselect.
 - **Clients:** one *Pre-call brief* button + *Include AI summary* checkbox; without Claude credits it shows the data and a note. Projects per client.
 - Migrations `20261204000100`–`0300`.
+
+## Feature log (2026-12-05)
+
+- **Menu:** Dashboard, Calls & notes, Projects & tasks, Clients, Library, Ask.
+- **Projects & tasks:** Timeline (Gantt: one bar per project from start to end, month scale, today line, task due dates as dots, 3/6/12-month zoom), Board, Calendar, List. Clicking a project anywhere opens its panel: details, progress, linked tasks (status select, edit), *+ Add task*, *Link existing task*.
+- **Calls & notes:** Upcoming, Calls (recorded calls + call/meeting notes in one list with client/tag/date filters), Record a note (call / meeting note only), Needs attention, Digests.
+- **Notes are only for calls:** frameworks/offers keep a hidden note for search, but never show as notes (excluded from lists, recent notes and `v_untagged_or_stale`); search results and Ask citations open them in the Library view.
+- **Library:** description + AI summary on every framework/offer ("pending" while Claude has no credits; `ai_summary_skipped` in `ingest_log`).
+- **Ask:** no client filter; more space above the button.
+- Migration `20261205000100_library_ai_summary_and_call_notes`.

@@ -30,3 +30,27 @@ export function fallbackSummary(title: string, body: string): string | null {
   if (out.length > MAX_CHARS) out = out.slice(0, MAX_CHARS - 1).replace(/\s+\S*$/, "") + "…";
   return out || null;
 }
+
+// ---- Library (frameworks / offers) AI summary rule ----
+export type LibraryKind = "framework" | "offer";
+export interface LibraryFields {
+  description?: string | null;
+  use_when?: string | null;
+  ideal_client?: string | null;
+  ai_summary?: string | null;
+}
+
+/** The text the AI summary is written from: description plus use_when (framework) or ideal_client (offer). */
+export function librarySummarySource(kind: LibraryKind, f: LibraryFields): string {
+  const extra = kind === "framework" ? f.use_when : f.ideal_client;
+  const label = kind === "framework" ? "Use when" : "Ideal client";
+  return [f.description?.trim(), extra?.trim() ? `${label}: ${extra.trim()}` : null].filter(Boolean).join("\n\n");
+}
+
+/** Regenerate when there's no summary yet or the source text changed; never for an empty source. */
+export function needsLibrarySummary(kind: LibraryKind, prev: LibraryFields | null, next: LibraryFields): boolean {
+  const src = librarySummarySource(kind, next);
+  if (!src) return false;
+  if (!prev || !prev.ai_summary) return true;
+  return librarySummarySource(kind, prev) !== src;
+}
