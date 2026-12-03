@@ -6,13 +6,15 @@ import { BASE_PATH, sb } from "@/lib/supabase";
 import { TZ, useSubsystems } from "@/lib/brain/hooks";
 import { StatusDot } from "./HudPanel";
 
-// CALLS / CLIENTS / OFFERS open the classic app (same sign-in), deep-linked by hash.
+// One nav for the whole site. Classic-app pages (same sign-in) are deep-linked by hash; the classic header mirrors this list.
 const NAV: { label: string; href: string; internal: boolean }[] = [
   { label: "DECK", href: "/", internal: true },
   { label: "HOLO CORE", href: "/core/", internal: true },
   { label: "CALLS", href: "/classic/#calls", internal: false },
+  { label: "TASKS", href: "/classic/#tasks", internal: false },
   { label: "CLIENTS", href: "/classic/#clients", internal: false },
-  { label: "OFFERS", href: "/classic/#library", internal: false },
+  { label: "LIBRARY", href: "/classic/#library", internal: false },
+  { label: "ASK", href: "/classic/#ask", internal: false },
   { label: "LOGS", href: "/logs/", internal: true },
 ];
 

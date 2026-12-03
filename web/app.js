@@ -32,9 +32,11 @@ function h(tag, attrs = {}, ...children) {
     } else if (k === "value") el.value = v;
     else el.setAttribute(k, v === true ? "" : String(v));
   }
+  // .meta rows are flex rows with a gap; give each text piece its own span so adjacent strings don't run together
+  const wrapText = el.classList.contains("meta");
   for (const c of children.flat(Infinity)) {
-    if (c == null || c === false) continue;
-    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    if (c == null || c === false || c === "") continue;
+    el.append(c instanceof Node ? c : wrapText ? h("span", {}, String(c)) : document.createTextNode(String(c)));
   }
   return el;
 }
@@ -134,7 +136,8 @@ function showApp(session) {
   $("#user-email").textContent = session.user.email ?? "";
   // Deep link from the HUD: #calls, #clients, #library, #tasks (or #calls:upcoming)
   const [hashTab, hashSub] = location.hash.slice(1).split(":");
-  const startTab = loaders[hashTab] ? hashTab : "dashboard";
+  const startTab = loaders[hashTab] ? hashTab : "calls";
+  startHudChrome();
   Promise.all([loadClients(), loadProjects()]).then(() => showTab(startTab, hashSub)).catch((e) => toast(e.message));
 }
 
@@ -155,6 +158,52 @@ $("#login-form").addEventListener("submit", async (e) => {
 
 $("#sign-out").addEventListener("click", () => sb.auth.signOut());
 
+// ---------- HUD chrome: clock, system status, background parallax ----------
+// Same rules as the HUD header: latest ingest_log row per pipeline family; error/warn = degraded.
+const FAMILIES = [
+  (e) => ["ingested", "updated", "secret_redacted", "ingest_failed", "chunking_failed"].includes(e),
+  (e) => e.startsWith("autotag_"),
+  (e) => e.startsWith("embedding_") || e.startsWith("embed_worker_"),
+  (e) => e === "ask" || e.startsWith("ask_"),
+  (e) => e === "nightly_run",
+  (e) => e.startsWith("weekly_review"),
+];
+let hudChromeStarted = false;
+function startHudChrome() {
+  if (hudChromeStarted) return;
+  hudChromeStarted = true;
+  const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Belgrade", weekday: "short", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const tick = () => ($("#hud-clock").textContent = `${fmt.format(new Date()).toUpperCase()} · BELGRADE`);
+  tick();
+  setInterval(tick, 30_000);
+  refreshSysStatus();
+  setInterval(refreshSysStatus, 60_000);
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    let raf = 0;
+    addEventListener("pointermove", (e) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const dx = (e.clientX / innerWidth - 0.5) * -8, dy = (e.clientY / innerHeight - 0.5) * -8;
+        $("#hud-bg").style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      });
+    }, { passive: true });
+  }
+}
+async function refreshSysStatus() {
+  const { data, error } = await sb.from("ingest_log").select("event, level").order("created_at", { ascending: false }).limit(300);
+  const dot = $("#sys-dot"), text = $("#sys-text"), sys = dot.parentElement;
+  if (error || !data) {
+    sys.dataset.level = "offline";
+    text.textContent = "STATUS OFFLINE";
+    return;
+  }
+  const lasts = FAMILIES.map((m) => data.find((r) => m(r.event)));
+  const known = lasts.filter(Boolean);
+  const degraded = known.filter((r) => r.level === "error" || r.level === "warn").length;
+  sys.dataset.level = known.length === 0 ? "offline" : degraded ? "warn" : "ok";
+  text.textContent = known.length === 0 ? "NO DATA" : degraded ? `${degraded} DEGRADED` : "ALL SYSTEMS ONLINE";
+}
+
 // ---------- tabs ----------
 const loaders = {
   dashboard: loadDashboard,
@@ -170,7 +219,14 @@ const refreshTab = () => Promise.resolve().then(() => loaders[currentTab]?.()).c
 
 function showTab(name, sub) {
   currentTab = name;
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll("#tabs button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tab === name);
+    if (b.dataset.tab === name) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  $("#brand-sub").textContent = name === "dashboard" ? "OVERVIEW" : name.toUpperCase();
+  // keep the tab in the URL so reloads and the HUD's links land on the same page
+  history.replaceState(null, "", `#${name}${sub ? ":" + sub : ""}`);
   document.querySelectorAll(".tab").forEach((s) => (s.hidden = s.id !== `tab-${name}`));
   if (name === "calls" && sub) callsSub = sub;
   if (name === "tasks" && sub) taskView = sub;
@@ -504,7 +560,7 @@ $("#run-weekly").addEventListener("click", async (e) => {
   try {
     await invoke("weekly-review", {});
     toast("Weekly review written");
-    loadDashboard();
+    refreshTab();
   } catch (err) {
     toast(friendly(err.message));
   } finally {
@@ -518,7 +574,7 @@ const STATUSES = [["todo", "To do"], ["in_progress", "In progress"], ["done", "D
 function taskCard(t, reload) {
   const overdue = t.status !== "done" && t.due_date && t.due_date < today();
   return h("div", {
-    class: `task-card${t.status === "done" ? " done" : ""}`,
+    class: `task-card${t.status === "done" ? " done" : t.status === "in_progress" ? " in_progress" : ""}`,
     draggable: "true",
     "data-id": t.id,
     ondragstart: (e) => {
