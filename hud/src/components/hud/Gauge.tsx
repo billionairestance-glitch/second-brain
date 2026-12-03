@@ -7,7 +7,7 @@ export function thresholdColor(pct: number) {
 }
 
 /** 270° arc gauge. value 0..100 (null = offline). Sweeps from 0 on mount/change. */
-export function ArcGauge({ value, label, sub, color, size = 96 }: { value: number | null; label: string; sub?: string; color?: string; size?: number }) {
+export function ArcGauge({ value, label, sub, color, size = 96, display }: { value: number | null; label: string; sub?: string; color?: string; size?: number; display?: string }) {
   const reduce = useReducedMotion();
   const [shown, setShown] = useState(0);
   const target = value ?? 0;
@@ -36,7 +36,7 @@ export function ArcGauge({ value, label, sub, color, size = 96 }: { value: numbe
           })}
         </g>
         <text x="50" y="52" textAnchor="middle" fill="#E6FBFF" style={{ font: "700 17px var(--f-display)" }}>
-          {value === null ? "—" : `${Math.round(shown)}%`}
+          {value === null ? "—" : display ?? `${Math.round(shown)}%`}
         </text>
         {sub && <text x="50" y="66" textAnchor="middle" fill="#5FA9C0" style={{ font: "9px var(--f-mono)", letterSpacing: ".12em" }}>{sub}</text>}
       </svg>

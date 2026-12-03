@@ -20,8 +20,8 @@ export async function runAsk(question: string, scope: { client_id?: string } = {
   return { kind: "error", question, message: r.message };
 }
 
-export async function runSearch(query: string, matchCount = 10): Promise<AskOutcome> {
-  const r = await invoke<{ results: SearchResult[] }>("search", { query, match_count: matchCount });
+export async function runSearch(query: string, matchCount = 10, scope: { client_id?: string } = {}): Promise<AskOutcome> {
+  const r = await invoke<{ results: SearchResult[] }>("search", { query, match_count: matchCount, ...scope });
   if (r.ok) return { kind: "search", question: query, results: r.data.results ?? [] };
   return { kind: "error", question: query, message: r.message };
 }

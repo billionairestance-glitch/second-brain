@@ -214,7 +214,7 @@ function AnswerText({ text, citations }: { text: string; citations: Citation[] }
   );
 }
 
-function Response({ out, onSearch }: { out: AskOutcome; onSearch: () => void }) {
+export function Response({ out, onSearch }: { out: AskOutcome; onSearch: () => void }) {
   return (
     <HudPanel className="resp" title={out.kind === "search" ? "SEARCH RESULTS" : "RESPONSE"} readout={out.kind === "answer" ? out.model ?? "" : undefined}>
       <p className="micro" style={{ margin: "0 0 8px", textTransform: "none", letterSpacing: ".08em" }}>› {out.question}</p>
