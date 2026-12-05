@@ -28,8 +28,9 @@ Test data (all fake) is in the database: client *Northwind Advisory*, *Offer Lad
 ## HUD (`hud/`): the site root
 
 A Next.js (App Router, static export) + TypeScript + Tailwind + `motion` front end, published to
-GitHub Pages at the site root. The classic app below is copied to `/classic/` on the same origin,
-so one sign-in covers both (the HUD's CALLS / CLIENTS / OFFERS links deep-link into it with `#calls`, `#clients`, `#library`).
+GitHub Pages at the site root. It is the only app: one sign-in (`/login/`), every page redirects there when signed out.
+Old classic bookmarks (`/classic/#calls`, `#calls:digests`, `#tasks`, `#clients`, `#library`, `#ask`, `#dashboard`) are
+forwarded by a static redirect page (`hud/public/classic/index.html`).
 
 | Page | What it shows (all live from Supabase, owner-only via RLS) |
 |---|---|
@@ -41,38 +42,30 @@ so one sign-in covers both (the HUD's CALLS / CLIENTS / OFFERS links deep-link i
 - Only the publishable key is in the code (`hud/src/lib/supabase.ts`); never add a secret or service-role key.
 - Machine-secret functions (`auto-tag`, `embed-worker`, `nightly-update`) are never called from the browser.
 - Every animation has a `prefers-reduced-motion` fallback; canvases use one rAF loop, pause when the tab is hidden, DPR ≤ 2.
-- Local: `cd hud && npm ci && npm run dev` (http://localhost:3000). Same-origin test with the classic app:
+- Local: `cd hud && npm ci && npm run dev` (http://localhost:3000). Static test:
   `npm run build:pages` then serve `hud/out` (e.g. `python -m http.server 5173 --directory hud/out`).
 - Checks: `npm run typecheck`, `npm run lint`. Types: `hud/src/lib/database.types.ts` (copy of `supabase/types/`).
 
-## Classic web app (`web/`, served at `/classic/`)
+## App pages
 
-A static, no-build web interface. Sign in with your Supabase account (email + password).
-
-It wears the HUD skin (same tokens, fonts in `web/fonts/`, header and nav as the HUD pages), so the whole site looks like one app. The nav is shared: DECK · CALLS · TASKS · CLIENTS · LIBRARY · ASK. The open tab is kept in the URL hash (`#tasks`, `#calls:digests`); with no hash it opens on Calls. The old Dashboard tab is still reachable at `#dashboard` but left out of the nav (the Deck replaces it); "Run weekly review" lives in Calls → Digests.
-
-| Tab | What it does |
+| Route | What it does |
 |---|---|
-| Dashboard | Counts, open action items (✓ Done), recent notes, needs-attention fix-list, digests, "Run weekly review" |
-| Search | Meaning + keyword search via the `search` function (works without Claude credits) |
-| Ask | Cited answers via `ask` (needs Anthropic API credits) |
-| Clients | Client list, timeline, pre-call brief (with optional AI summary) |
-| Library | Frameworks (linked offers, usage) and offers |
-| Capture | Paste a transcript/note → `ingest` (secret-scanned, deduped, chunked, embedded) |
+| `/calls/` | Calls list (client / tag / date filters), Upcoming (scheduled calls), Needs attention, Digests ("Run weekly review") |
+| `/tasks/` | Tasks & projects: Board and List, project filter, show done, new task / project, action items owned by others |
+| `/clients/` | Client list; `/clients/?id=…` detail with projects, timeline and pre-call brief |
+| `/library/` | Frameworks and offers, add / edit (saved through `ingest`) |
+| `/ask/` | Cited answers via `ask`; without credits shows sources and "Search instead" |
+| Header | Global search (meaning + keywords via `search`) on every page |
 
-Run locally: `python -m http.server 5173 --directory web` then open http://localhost:5173.
-`web/config.js` holds only the project URL and the **publishable** key (public by design).
-Only the configured owner can use the functions with a session (`is_brain_owner`), and public
+Only the signed-in owner can use the functions with a session (`is_brain_owner`), and public
 sign-ups should stay disabled (Dashboard → Authentication → Sign In / Providers).
-The Dashboard counts only **your** open action items; items owned by other people are listed under
-"Owned by others" (see `owner_aliases` below).
 
 ## Deploying changes
 
 - Database: add a migration under `supabase/migrations/` (applied via the Supabase MCP or `supabase db push`).
 - Edge Functions (all at once, from the repo):
   `npx supabase functions deploy --project-ref plrxsnpwngduclxmnblz --use-api` (after `npx supabase login`).
-- Web app: push to `main`; GitHub Actions builds `hud/` (typecheck, lint, static export) and publishes it with `web/` at `/classic/`.
+- Web app: push to `main`; GitHub Actions builds `hud/` (typecheck, lint, static export) and publishes `hud/out`.
 
 ## Tables (`public`, all with RLS, `owner_id`, timestamps)
 
@@ -131,7 +124,7 @@ Auth is set per function in `supabase/config.toml`:
 ```bash
 export SB_URL="https://plrxsnpwngduclxmnblz.supabase.co/functions/v1"
 export INGEST_SHARED_SECRET="<from your password manager>"
-export PUBLISHABLE_KEY="<sb_publishable_... from web/config.js>"
+export PUBLISHABLE_KEY="<sb_publishable_... from hud/src/lib/supabase.ts>"
 export USER_JWT="<your session access token>"   # for search / ask / pre-call-brief / weekly-review
 
 # Capture a call
@@ -221,7 +214,6 @@ supabase/functions/_shared/  scanner, chunker, embeddings, tags, auto-tag, Claud
 supabase/functions/_tests/   local unit tests (node <file>): scanner_chunker, fathom, summary
 supabase/types/              generated TypeScript types
 hud/                         HUD front end (Next.js static export): src/app pages, src/components/{hud,deck,core}, src/lib/brain
-web/                         classic no-build app (published at /classic/)
 ```
 
 ## Fix log (2026-12-03)

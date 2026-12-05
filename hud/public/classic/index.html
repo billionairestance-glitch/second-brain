@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Second Brain · moved</title>
+<script>
+  // The classic app moved into the main app. Map old bookmarks (#calls, #calls:digests, #tasks, …) to the new routes.
+  (function () {
+    var base = location.pathname.replace(/classic\/(index\.html)?$/, "");
+    var parts = location.hash.slice(1).split(":");
+    var tab = parts[0], sub = parts[1];
+    var map = { calls: "calls/", tasks: "tasks/", clients: "clients/", library: "library/", ask: "ask/", dashboard: "" };
+    var path = Object.prototype.hasOwnProperty.call(map, tab) ? map[tab] : "";
+    var calls = { upcoming: 1, calls: 1, attention: 1, digests: 1 };
+    var hash = tab === "calls" && sub && calls[sub] ? "#" + sub : "";
+    location.replace(base + path + hash);
+  })();
+</script>
+</head>
+<body style="background:#02060c;color:#cff6ff;font-family:sans-serif">
+<p>This page moved. <a href="../" style="color:#3fd8ff">Open Second Brain</a>.</p>
+</body>
+</html>

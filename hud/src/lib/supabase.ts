@@ -2,7 +2,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
 
-// Public client configuration (same values as web/config.js). The publishable key only identifies the
+// Public client configuration (public by design). The publishable key only identifies the
 // project; every read/write is checked by Supabase Auth (your session) + row-level security.
 // Never put a secret / service-role key here.
 export const SUPABASE_URL = "https://plrxsnpwngduclxmnblz.supabase.co";

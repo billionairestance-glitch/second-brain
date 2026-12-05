@@ -1,11 +1,11 @@
 # Publishes the HUD (Next.js static export in hud/) to GitHub Pages on every push to main.
-# The classic no-build app in web/ is copied to /classic/ by hud/scripts/postbuild.mjs (same origin = shared sign-in).
+# /classic/ only holds a redirect page for old bookmarks (hud/public/classic/index.html).
 name: Deploy web app to GitHub Pages
 
 on:
   push:
     branches: [main]
-    paths: ["web/**", "hud/**", ".github/workflows/pages.yml"]
+    paths: ["hud/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
