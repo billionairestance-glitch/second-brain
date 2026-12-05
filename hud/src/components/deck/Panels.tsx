@@ -1,7 +1,7 @@
 "use client";
 import { motion, useReducedMotion } from "motion/react";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { fmtDay, useChunkDensity, useCounts, useMyActions } from "@/lib/brain/hooks";
+import { fmtDay, useChunkDensity, useCounts } from "@/lib/brain/hooks";
 import { Empty, HudPanel } from "../hud/HudPanel";
 import { ArcGauge } from "../hud/Gauge";
 import { CountUp } from "../hud/fx/text";
@@ -38,32 +38,6 @@ export function GaugesPanel({ index }: { index?: number }) {
         <ArcGauge label="SUMMARIZED" value={c ? pct(c.summarized, c.notes) : null} sub={c ? `${c.summarized}/${c.notes}` : undefined} />
         <ArcGauge label="TOPIC TAGS" value={c ? pct(c.notesWithTopic, c.notes) : null} sub={c ? `${c.notesWithTopic}/${c.notes}` : undefined} />
       </div>
-    </HudPanel>
-  );
-}
-
-export function PriorityQueue({ index }: { index?: number }) {
-  const { items, others, open, toggle } = useMyActions();
-  const { openNote, snap } = useBrain();
-  return (
-    <HudPanel title="PRIORITY QUEUE" readout={<span aria-live="polite">MY OPEN ACTIONS · <CountUp value={open} duration={0.5} /></span>} index={index}>
-      {snap && items.length === 0 && <Empty>QUEUE CLEAR</Empty>}
-      {items.map((it) => (
-        <div key={it.key} className={`q-item${it.done ? " done" : ""}`}>
-          <input type="checkbox" className="chk" checked={it.done} onChange={() => void toggle(it)} aria-label={`Mark "${it.text}" ${it.done ? "not done" : "done"}`} />
-          <div>
-            <span className="q-text">{it.text}</span>
-            <div className="q-meta" style={it.overdue ? { color: "var(--err)" } : undefined}>
-              {it.noteId ? (
-                <button onClick={() => openNote(it.noteId)} style={{ background: "none", border: 0, padding: 0, color: "inherit", font: "inherit", letterSpacing: "inherit", cursor: "pointer", textAlign: "left" }}>{it.meta}{it.overdue ? " · OVERDUE" : ""}</button>
-              ) : (
-                <>{it.meta}{it.overdue ? " · OVERDUE" : ""}</>
-              )}
-            </div>
-          </div>
-        </div>
-      ))}
-      {others > 0 && <div className="q-more">+{others} ASSIGNED TO OTHERS</div>}
     </HudPanel>
   );
 }

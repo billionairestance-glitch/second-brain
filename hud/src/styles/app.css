@@ -127,3 +127,8 @@ textarea { resize: vertical; line-height: 1.45; }
   .board { grid-template-columns: 1fr; }
   .gsearch-panel { position: fixed; left: 8px; right: 8px; top: auto; width: auto; }
 }
+
+/* home: next call + today's tasks above the map */
+.home-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; padding: 14px 28px 0; align-items: start; }
+.nc-title { margin: 0 0 4px; font-family: var(--f-display); font-size: 18px; letter-spacing: 0.06em; color: var(--ice-2); text-shadow: var(--glow); }
+@media (max-width: 1023px) { .home-top { grid-template-columns: 1fr; padding: 14px 14px 0; } }

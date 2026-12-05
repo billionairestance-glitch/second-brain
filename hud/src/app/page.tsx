@@ -1,11 +1,12 @@
 "use client";
 import { Header } from "@/components/hud/Header";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { DensityPanel, GaugesPanel, PriorityQueue } from "@/components/deck/Panels";
+import { DensityPanel, GaugesPanel } from "@/components/deck/Panels";
 import { HoloCore } from "@/components/core/HoloCore";
 import { CaptureTimeline } from "@/components/deck/Timeline";
+import { NextCallCard, TodaysTasks } from "@/components/home/HomeTop";
 
-/** Home: the Command Deck and the Holo Core in one page. */
+/** Home, top to bottom: next call, today's tasks, the knowledge graph (Holo Core), recently added. */
 export default function Home() {
   const { error, refetch } = useBrain();
   return (
@@ -17,10 +18,14 @@ export default function Home() {
         </div>
       )}
       <main>
-        <HoloCore left={<><PriorityQueue index={0} /><GaugesPanel index={1} /><DensityPanel index={2} /></>} />
+        <div className="home-top">
+          <NextCallCard />
+          <TodaysTasks />
+        </div>
+        <HoloCore left={<><GaugesPanel index={2} /><DensityPanel index={3} /></>} />
       </main>
       <div className="full">
-        <CaptureTimeline index={3} />
+        <CaptureTimeline index={4} />
       </div>
     </>
   );

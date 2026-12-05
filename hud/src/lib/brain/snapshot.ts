@@ -20,7 +20,7 @@ export type ClientRow = Pick<T["clients"]["Row"], "id" | "name" | "company" | "s
 export type OfferRow = Pick<T["offers"]["Row"], "id" | "name" | "description" | "ai_summary" | "price_range" | "ideal_client" | "note_id" | "updated_at">;
 export type FrameworkRow = Pick<T["frameworks"]["Row"], "id" | "name" | "description" | "ai_summary" | "use_when" | "note_id" | "updated_at">;
 export type TimelineRow = V["v_client_timeline"]["Row"];
-export type ScheduledRow = Pick<T["scheduled_calls"]["Row"], "id" | "title" | "client_id" | "starts_at" | "agenda" | "status" | "meeting_url">;
+export type ScheduledRow = Pick<T["scheduled_calls"]["Row"], "id" | "title" | "client_id" | "starts_at" | "duration_min" | "agenda" | "status" | "meeting_url">;
 
 export type Snapshot = {
   userEmail: string | null;
@@ -71,7 +71,7 @@ export async function loadSnapshot(): Promise<Snapshot> {
       db.from("owner_aliases").select("alias"),
       db.from("v_open_action_items").select("*").order("call_date", { ascending: false }),
       db.from("tasks").select("id, title, status, due_date, call_id, action_item_id, client_id, project_id, position, created_at").neq("status", "done").order("position"),
-      db.from("scheduled_calls").select("id, title, client_id, starts_at, agenda, status, meeting_url").gt("starts_at", nowIso).eq("status", "scheduled").order("starts_at").limit(5),
+      db.from("scheduled_calls").select("id, title, client_id, starts_at, duration_min, agenda, status, meeting_url").gt("starts_at", nowIso).eq("status", "scheduled").order("starts_at").limit(5),
       db.from("ingest_log").select("id, created_at, level, event, details, origin").order("created_at", { ascending: false }).limit(300),
       db.from("v_client_timeline").select("*").order("event_date", { ascending: false }).limit(200),
     ]);
