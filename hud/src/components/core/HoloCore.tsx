@@ -111,10 +111,10 @@ function useDragGuard() {
   return api;
 }
 
-/** The home page: the Holo Core map in the middle, `left` panels beside it, node analysis on the right, ask bar below. */
-export function HoloCore({ left }: { left?: ReactNode }) {
+/** The home page: the Holo Core map, node analysis on the right, ask bar below. */
+export function HoloCore() {
   const offsets = useOffsets();
-  return <OffsetsCtx.Provider value={offsets}><Home left={left} /></OffsetsCtx.Provider>;
+  return <OffsetsCtx.Provider value={offsets}><Home /></OffsetsCtx.Provider>;
 }
 
 /** Follows the core's drag offset (keywords orbit the core wherever it is pulled). */
@@ -144,7 +144,7 @@ function CoreEl({ c, d, chunks, embeddedPct, selected, onSelect, onHover, onDrag
   );
 }
 
-function Home({ left }: { left?: ReactNode }) {
+function Home() {
   const g = useBrainGraph();
   const { snap, cited, burstKey } = useBrain();
   const reduce = useReducedMotion();
@@ -259,7 +259,6 @@ function Home({ left }: { left?: ReactNode }) {
 
   return (
     <div className="home">
-      <div className="col home-left">{left}</div>
       <section className="home-center">
       <div className="core-top">
         <Greeting />

@@ -151,11 +151,6 @@ button { font: inherit; color: inherit; }
 .tip .hud-panel { background: rgba(4, 14, 24, 0.96); padding: 10px 12px; }
 
 /* density bars */
-.bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 6px 10px; align-items: center; margin-bottom: 8px; }
-.bar-row .lbl { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; }
-.bar-track { height: 6px; background: rgba(63, 216, 255, 0.08); position: relative; overflow: hidden; }
-.bar-fill { position: absolute; inset: 0; transform-origin: left; background: linear-gradient(90deg, rgba(63, 216, 255, 0.3), var(--cyan)); box-shadow: 0 0 8px var(--cyan); }
-.bar-row .v { font-family: var(--f-mono); font-size: 12px; color: var(--ice); text-align: right; }
 
 /* orb */
 .orb { position: relative; width: min(440px, 100%); aspect-ratio: 1; }
@@ -199,8 +194,7 @@ button { font: inherit; color: inherit; }
 .src-card .t { font-weight: 700; color: var(--ice-2); }
 .src-card .x { font-size: 14px; color: var(--muted); margin-top: 4px; }
 
-/* gauges */
-.gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* gauge (node analysis) */
 .gauge { text-align: center; }
 .gauge svg { width: 100%; max-width: 96px; display: block; margin: 0 auto; overflow: visible; }
 .gauge .lbl { font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.18em; color: var(--muted); margin-top: -4px; }
@@ -250,7 +244,7 @@ button { font: inherit; color: inherit; }
 
 /* ---------- Holo Core map ---------- */
 /* home = deck + holo core: left panels | map + ask | node analysis */
-.home { display: grid; grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(260px, 300px); gap: 18px; padding: 14px 28px 18px; align-items: start; }
+.home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 300px); gap: 18px; padding: 14px 28px 18px; align-items: start; }
 .home-center { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .home-ask { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .home-ask .cmd { width: 100%; }
@@ -301,13 +295,8 @@ button { font: inherit; color: inherit; }
 .dir button { text-align: left; background: none; border: 0; border-left: 2px solid transparent; padding: 6px 8px; cursor: pointer; color: var(--text); font-size: 14px; display: flex; justify-content: space-between; gap: 8px; }
 .dir button:hover, .dir button[aria-current="true"] { border-left-color: var(--c, var(--cyan)); background: rgba(63, 216, 255, 0.06); }
 .mobile-map { display: none; }
-@media (max-width: 1279px) {
-  .home { grid-template-columns: minmax(0, 1fr) minmax(260px, 290px); }
-  .home-left { grid-column: 1 / -1; order: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-}
 @media (max-width: 1023px) {
   .home { grid-template-columns: 1fr; padding: 14px; }
-  .home-left { order: 1; }
   .home .rail { order: 2; }
 }
 @media (max-width: 760px) {

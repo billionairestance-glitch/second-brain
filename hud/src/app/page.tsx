@@ -1,7 +1,6 @@
 "use client";
 import { Header } from "@/components/hud/Header";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { DensityPanel, GaugesPanel } from "@/components/deck/Panels";
 import { HoloCore } from "@/components/core/HoloCore";
 import { CaptureTimeline } from "@/components/deck/Timeline";
 import { NextCallCard, TodaysTasks } from "@/components/home/HomeTop";
@@ -22,10 +21,10 @@ export default function Home() {
           <NextCallCard />
           <TodaysTasks />
         </div>
-        <HoloCore left={<><GaugesPanel index={2} /><DensityPanel index={3} /></>} />
+        <HoloCore />
       </main>
       <div className="full">
-        <CaptureTimeline index={4} />
+        <CaptureTimeline index={2} />
       </div>
     </>
   );

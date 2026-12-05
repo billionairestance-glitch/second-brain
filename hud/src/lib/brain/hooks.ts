@@ -40,10 +40,6 @@ export function countsOf(s: Snapshot): Counts {
     notesWithTopic: s.notes.filter((n) => (s.noteTopics[n.id]?.length ?? 0) > 0).length,
   };
 }
-export function useCounts(): Counts | null {
-  const { snap } = useBrain();
-  return useMemo(() => (snap ? countsOf(snap) : null), [snap]);
-}
 
 // ---------- subsystems ----------
 export type SubStatus = "ok" | "warn" | "error" | "offline";
@@ -161,10 +157,6 @@ export function densityOf(s: Snapshot): Density[] {
   const per: Record<string, number> = {};
   for (const c of s.chunks) per[c.note_id] = (per[c.note_id] ?? 0) + 1;
   return s.notes.map((n) => ({ noteId: n.id, title: n.title, date: n.note_date, count: per[n.id] ?? 0 })).sort((a, b) => b.count - a.count);
-}
-export function useChunkDensity(): Density[] {
-  const { snap } = useBrain();
-  return useMemo(() => (snap ? densityOf(snap) : []), [snap]);
 }
 
 export function useTimeline(days = 30) {
