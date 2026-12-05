@@ -5,16 +5,19 @@ type P = { x: number; y: number; vx: number; vy: number; s: number; hot: boolean
 
 /**
  * One particle per chunk. Brownian drift inside the core radius (spring), neighbour lines, ~18% hot particles,
- * cursor repulsion, shockwave on pulseKey. Count changes add/remove particles smoothly (fade in) without a reset.
+ * cursor repulsion, shockwave on pulseKey. The whole field slowly rotates (spin rad/frame, ×speed); the owner chose to keep
+ * that rotation even with reduced motion, which otherwise freezes the drift, twinkle and shockwave. Count changes add/remove particles smoothly (fade in) without a reset.
  * One rAF loop, paused while the tab is hidden; DPR capped at 2. Reduced motion → static field.
  */
-export function ParticleCore({ count, size = 400, pulseKey = 0, speed = 1 }: { count: number; size?: number; pulseKey?: number; speed?: number }) {
+export function ParticleCore({ count, size = 400, pulseKey = 0, speed = 1, spin = 0.005 }: { count: number; size?: number; pulseKey?: number; speed?: number; spin?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const pulse = useRef(0);
   const pts = useRef<P[]>([]);
   const target = useRef(count);
   const speedRef = useRef(speed);
   useEffect(() => { speedRef.current = speed; }, [speed]);
+  const spinRef = useRef(spin);
+  useEffect(() => { spinRef.current = spin; }, [spin]);
   useEffect(() => { target.current = count; }, [count]);
   useEffect(() => { if (pulseKey) pulse.current = 1; }, [pulseKey]);
 
@@ -33,10 +36,14 @@ export function ParticleCore({ count, size = 400, pulseKey = 0, speed = 1 }: { c
     };
     pts.current = Array.from({ length: target.current }, () => spawn(-100));
     const mouse = { x: -1e4, y: -1e4 };
+    let angle = 0;
     const onMove = (e: PointerEvent) => {
+      // pointer → the field's rotated frame, so repulsion stays under the cursor while it spins
       const b = canvas.getBoundingClientRect();
-      mouse.x = ((e.clientX - b.left) * size) / b.width;
-      mouse.y = ((e.clientY - b.top) * size) / b.height;
+      const px = ((e.clientX - b.left) * size) / b.width - cx, py = ((e.clientY - b.top) * size) / b.height - cy;
+      const c = Math.cos(-angle), s = Math.sin(-angle);
+      mouse.x = cx + px * c - py * s;
+      mouse.y = cy + px * s + py * c;
     };
     const onLeave = () => { mouse.x = mouse.y = -1e4; };
     canvas.addEventListener("pointermove", onMove);
@@ -49,7 +56,12 @@ export function ParticleCore({ count, size = 400, pulseKey = 0, speed = 1 }: { c
       // grow/shrink toward the live chunk count, a few per frame
       if (list.length < target.current) for (let k = 0; k < 2 && list.length < target.current; k++) list.push(spawn(t));
       else if (list.length > target.current) list.splice(target.current);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, size, size);
+      angle += spinRef.current * speedRef.current;
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.translate(-cx, -cy);
       const p = pulse.current;
       pulse.current *= 0.96;
       const sp = speedRef.current;
@@ -90,7 +102,7 @@ export function ParticleCore({ count, size = 400, pulseKey = 0, speed = 1 }: { c
         ctx.beginPath(); ctx.arc(cx, cy, R * (1.6 - p), 0, Math.PI * 2); ctx.stroke();
       }
       // reduced motion: draw once per pulse/count change instead of continuously
-      if (reduce && list.length === target.current && p <= 0.02) { raf = 0; return; }
+      if (reduce && !spinRef.current && list.length === target.current && p <= 0.02) { raf = 0; return; }
       raf = requestAnimationFrame(frame);
     };
     const kick = () => { if (!raf && !document.hidden) raf = requestAnimationFrame(frame); };

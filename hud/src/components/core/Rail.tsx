@@ -1,6 +1,5 @@
 "use client";
 import { useState, type CSSProperties } from "react";
-import { useRouter } from "next/navigation";
 import { useBrain } from "@/lib/brain/BrainProvider";
 import { LINKED_COLOR, SECTORS, type BrainGraph, type GNode, type Linked, type SectorKey } from "@/lib/brain/graph";
 import { runAsk, runSearch, type AskOutcome } from "@/lib/brain/ask";
@@ -16,7 +15,6 @@ function questionFor(sel: Selection, g: BrainGraph): { q: string; scope: { clien
   if (sel.type === "core") return { q: "What are the most important open threads in my Second Brain right now?", scope: {} };
   if (sel.type === "sector") {
     const s = g.sectors.find((x) => x.key === sel.key)!;
-    if (s.key === "system") return null;
     return { q: `Summarize what my notes say about these ${s.label.toLowerCase()}: ${s.items.slice(0, 6).map((i) => i.label).join("; ")}.`, scope: {} };
   }
   if (sel.type === "linked") return sel.linked.kind === "origin" ? null : { q: `What do my notes say about ${sel.linked.label}?`, scope: sel.linked.kind === "client" ? { client_id: sel.linked.id.slice(7) } : {} };
@@ -33,7 +31,6 @@ function questionFor(sel: Selection, g: BrainGraph): { q: string; scope: { clien
 
 function Analysis({ g, sel }: { g: BrainGraph; sel: Selection }) {
   const { openNote, setBusy, setCited, busy } = useBrain();
-  const router = useRouter();
   const [out, setOut] = useState<AskOutcome | null>(null);
   let value = 0, display = "", title = "", kicker = "", summary = "", color = "#3FD8FF";
   if (sel.type === "core") {
@@ -59,8 +56,7 @@ function Analysis({ g, sel }: { g: BrainGraph; sel: Selection }) {
   const noteId = sel.type === "node" ? sel.node.noteId : null;
   const openTarget =
     sel.type === "node" && sel.node.kind === "client" ? () => window.open(`${BASE_PATH}/classic/#clients`, "_self")
-      : sel.type === "node" && sel.node.kind === "system" ? () => router.push("/logs/")
-        : noteId ? () => openNote(noteId) : null;
+      : noteId ? () => openNote(noteId) : null;
 
   async function analyze() {
     if (!q || busy) return;

@@ -1,31 +1,11 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { localDay, TZ, useCounts, useMyActions, useNextCall, usePeople, useSubsystems } from "@/lib/brain/hooks";
+import { localDay, TZ, useMyActions, useNextCall, usePeople } from "@/lib/brain/hooks";
 import { runAsk, runSearch, type AskOutcome, type Citation } from "@/lib/brain/ask";
 import { HudPanel } from "../hud/HudPanel";
-import { ReactorRings } from "../hud/fx/ReactorRings";
-import { ParticleCore } from "../hud/fx/ParticleCore";
 import { Waveform } from "../hud/fx/Waveform";
-import { CountUp, useScramble, useTypewriter } from "../hud/fx/text";
-import { useSize } from "../hud/useSize";
-
-export function Orb() {
-  const c = useCounts();
-  const { pulseKey, busy } = useBrain();
-  const [ref, size] = useSize<HTMLDivElement>();
-  const core = Math.max(120, Math.round(size.w * 0.86));
-  return (
-    <div className={`orb${busy ? " busy" : ""}`} ref={ref} role="img" aria-label={c ? `Memory core: ${c.chunks} chunks, ${c.embedded} embedded` : "Memory core loading"}>
-      <ReactorRings />
-      {size.w > 0 && <ParticleCore count={c?.chunks ?? 0} size={core} pulseKey={pulseKey} speed={busy ? 2 : 1} />}
-      <div className="orb-label">
-        <div className="h-display" style={{ fontSize: 22, fontWeight: 900 }}>{c ? <CountUp value={c.chunks} /> : "—"}</div>
-        <div className="micro">MEMORY CHUNKS</div>
-      </div>
-    </div>
-  );
-}
+import { useScramble, useTypewriter } from "../hud/fx/text";
 
 function greetingWord() {
   const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hour12: false }).format(new Date()));
@@ -41,17 +21,14 @@ export function Greeting() {
   const text = useScramble(`${word}, Billy.`);
   const { items } = useMyActions();
   const next = useNextCall();
-  const subs = useSubsystems();
   const { snap } = useBrain();
   const today = localDay();
   const open = items.filter((i) => !i.done);
   const due = open.filter((i) => i.due && i.due <= today).length;
-  const degraded = subs.filter((s) => s.status === "warn" || s.status === "error").length;
   const parts: ReactNode[] = [];
   if (snap) {
     parts.push(due > 0 ? <><b>{due}</b> action{due === 1 ? "" : "s"} due today or overdue</> : <><b>{open.length}</b> open action{open.length === 1 ? "" : "s"} for you</>);
     if (next) parts.push(<><b>{next.title}</b> is next</>);
-    if (degraded) parts.push(<><b>{degraded}</b> subsystem{degraded === 1 ? "" : "s"} degraded</>);
   }
   return (
     <div>
@@ -64,7 +41,7 @@ export function Greeting() {
 type SR = { start(): void; stop(): void; abort(): void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
 
 /** Command input + mic + waveform + suggestions + response. Enter → ask. */
-export function Command() {
+export function Command({ greeting = true }: { greeting?: boolean }) {
   const { busy, setBusy, setCited, snap } = useBrain();
   const [q, setQ] = useState("");
   const [out, setOut] = useState<AskOutcome | null>(null);
@@ -156,7 +133,7 @@ export function Command() {
   return (
     <>
       <Waveform active={busy || listening} analyser={analyser} />
-      <Greeting />
+      {greeting && <Greeting />}
       <form className="cmd" onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(q); }} role="search">
         <div className={`cmd-wrap${busy ? " loading" : ""}`}>
           <label className="sr-only" htmlFor="cmd-q">Ask your Second Brain</label>

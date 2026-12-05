@@ -1,24 +1,23 @@
 "use client";
 import { useMemo } from "react";
 import { useBrain } from "./BrainProvider";
-import { countsOf, densityOf, fmtDay, fmtWhen, peopleOf, queueOf, subsystemsOf } from "./hooks";
+import { countsOf, densityOf, fmtDay, peopleOf, queueOf } from "./hooks";
 import type { Snapshot } from "./snapshot";
 
-export type SectorKey = "calls" | "people" | "clients" | "offers" | "actions" | "system";
+export type SectorKey = "calls" | "people" | "clients" | "offers" | "actions";
 export const SECTORS: { key: SectorKey; label: string; color: string }[] = [
   { key: "calls", label: "CALLS", color: "#3FD8FF" },
   { key: "people", label: "PEOPLE", color: "#9C8CFF" },
   { key: "clients", label: "CLIENTS", color: "#2EF2C8" },
   { key: "offers", label: "OFFERS", color: "#FFC857" },
   { key: "actions", label: "ACTIONS", color: "#FF9A4D" },
-  { key: "system", label: "SYSTEM", color: "#5FA8FF" },
 ];
 export const LINKED_COLOR = "#FF5C7A";
 
 export type GNode = {
   id: string;
   sector: SectorKey;
-  kind: "call" | "person" | "client" | "offer" | "framework" | "action" | "task" | "system";
+  kind: "call" | "person" | "client" | "offer" | "framework" | "action" | "task";
   label: string;
   kicker: string;
   summary: string;
@@ -48,7 +47,6 @@ export function buildGraph(s: Snapshot): BrainGraph {
   };
   const { items: queue } = queueOf(s);
   const people = peopleOf(s);
-  const subs = subsystemsOf(s);
 
   // CALLS = notes whose source type is call
   const callNotes = s.notes.filter((n) => n.source_type === "call");
@@ -105,16 +103,6 @@ export function buildGraph(s: Snapshot): BrainGraph {
     weight: q.overdue ? 2 : 1, noteId: q.noteId,
   }));
 
-  // SYSTEM = pipelines
-  const sysNodes: GNode[] = subs.map((x) => ({
-    id: `system:${x.key}`, sector: "system", kind: "system", label: x.name,
-    kicker: `PIPELINE · ${x.status === "offline" ? "NO DATA" : x.status.toUpperCase()}`,
-    summary: x.last ? `Last event ${x.last.event} at ${fmtWhen(x.last.created_at)}.${x.note ? " " + x.note : ""}` : "No events logged yet.",
-    fact: x.last ? `${x.last.event} · ${fmtWhen(x.last.created_at)}` : "No events",
-    weight: s.logs.filter((l) => l.event === x.last?.event).length,
-    color: x.status === "error" ? "#FF5C7A" : x.status === "warn" ? "#FFC857" : undefined,
-  }));
-
   // ---- edges ----
   const noteNodeId = (noteId: string | null | undefined) => (noteId && calls.some((c) => c.noteId === noteId) ? `note:${noteId}` : null);
   for (const n of calls) if (n.clientId && clientName(n.clientId)) edges.push({ a: n.id, b: `client:${n.clientId}`, kind: "note-client" });
@@ -158,14 +146,10 @@ export function buildGraph(s: Snapshot): BrainGraph {
           }
         }
     }
-    if (key === "system") for (const l of s.logs) if (l.origin) {
-      const sub = subs.find((x) => x.last?.id === l.id);
-      if (sub) link(`origin:${l.origin}`, l.origin.toUpperCase(), "origin", `system:${sub.key}`);
-    }
     return Object.values(linkRefs).sort((a, b) => b.feeds.length - a.feeds.length).slice(0, 6);
   };
 
-  const byKey: Record<SectorKey, GNode[]> = { calls, people: peopleNodes, clients: clientNodes, offers: offerNodes, actions: actionNodes, system: sysNodes };
+  const byKey: Record<SectorKey, GNode[]> = { calls, people: peopleNodes, clients: clientNodes, offers: offerNodes, actions: actionNodes };
   const sectors: Sector[] = SECTORS.map((x) => ({ ...x, items: byKey[x.key], linked: sectorLinked(byKey[x.key], x.key) }));
 
   // ---- keywords: topic tags by frequency, else client names + frequent title words ----

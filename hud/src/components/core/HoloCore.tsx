@@ -1,15 +1,15 @@
 "use client";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useBrain } from "@/lib/brain/BrainProvider";
 import { LINKED_COLOR, SECTORS, useBrainGraph, type BrainGraph, type GNode, type Linked, type Sector } from "@/lib/brain/graph";
-import { runSearch } from "@/lib/brain/ask";
 import { useSize } from "../hud/useSize";
-import { FlowEdge } from "../hud/fx/FlowEdge";
 import { ReactorRings } from "../hud/fx/ReactorRings";
 import { ParticleCore } from "../hud/fx/ParticleCore";
 import { GLYPH, Hex, HoloTip, Reticle, Shockwave } from "./HexNode";
 import { Rail, type Selection } from "./Rail";
+import { Command, Greeting } from "../deck/Center";
+import { LiveFlow, LivePath, OffsetsCtx, springHome, useOffset, useOffsets } from "./live";
 
 type P = { x: number; y: number };
 type Placed = { id: string; x: number; y: number; size: number; color: string; label: string; sub?: string; glyph: string; hub?: boolean; node?: GNode; linked?: Linked; ghost?: boolean; sectorIdx?: number; order: number };
@@ -25,7 +25,7 @@ function radialLayout(g: BrainGraph, w: number, h: number) {
   const hubs: Placed[] = [];
   const items: Placed[] = [];
   g.sectors.forEach((s, i) => {
-    const a = -Math.PI / 2 + (i * Math.PI) / 3;
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / g.sectors.length;
     const hx = c.x + rx * Math.cos(a), hy = c.y + ry * Math.sin(a);
     hubs.push({ id: `hub:${s.key}`, x: hx, y: hy, size: 58, color: s.color, label: s.label, sub: `${String(s.items.length).padStart(2, "0")} NODES`, glyph: "", hub: true, sectorIdx: i, order: i });
     const shown = s.items.slice(0, 9);
@@ -62,14 +62,17 @@ function focusLayout(g: BrainGraph, idx: number, w: number, h: number) {
 }
 
 // ---------- node ----------
-function NodeEl({ p, hovered, selected, dimmed, flash, ping, from, onHover, onClick }: {
+function NodeEl({ p, hovered, selected, dimmed, flash, ping, from, onHover, onClick, onDrag }: {
   p: Placed; hovered: boolean; selected: boolean; dimmed: boolean; flash: boolean; ping: boolean; from?: P & { delay: number };
-  onHover: (id: string | null) => void; onClick: (p: Placed) => void;
+  onHover: (id: string | null) => void; onClick: (p: Placed) => void; onDrag: (id: string | null) => void;
 }) {
   const reduce = useReducedMotion();
+  const o = useOffset(p.id);
+  const moved = useDragGuard();
   const initial = from && !reduce ? { x: from.x - p.x, y: from.y - p.y, opacity: 0, scale: 0.4 } : false;
   return (
-    <div style={{ position: "absolute", left: p.x, top: p.y, zIndex: hovered ? 6 : p.hub ? 3 : 2, opacity: p.ghost ? 0.4 : 1 }}>
+    <motion.div drag dragMomentum={false} onDragStart={() => { moved.start(); onDrag(p.id); }} onDragEnd={() => { springHome(o); moved.end(); onDrag(null); }}
+      className="drag" style={{ position: "absolute", left: p.x, top: p.y, x: o.x, y: o.y, zIndex: hovered ? 6 : p.hub ? 3 : 2, opacity: p.ghost ? 0.4 : 1 }}>
       <motion.button
         className={`node${p.hub ? " hub" : ""}${dimmed ? " dimmed" : ""}${flash ? " flash" : ""}${selected ? " selected" : ""}`}
         style={{ "--c": p.color, width: p.size, height: p.size, marginLeft: -p.size / 2, marginTop: -p.size / 2 } as CSSProperties}
@@ -78,7 +81,7 @@ function NodeEl({ p, hovered, selected, dimmed, flash, ping, from, onHover, onCl
         whileHover={reduce ? undefined : { scale: 1.15 }}
         transition={{ default: spring, scale: ping ? { duration: 0.35, delay: p.order * 0.04 } : spring, x: { ...spring, delay: from?.delay ?? 0 }, y: { ...spring, delay: from?.delay ?? 0 }, opacity: { duration: 0.25, delay: from?.delay ?? 0 } }}
         onMouseEnter={() => onHover(p.id)} onMouseLeave={() => onHover(null)} onFocus={() => onHover(p.id)} onBlur={() => onHover(null)}
-        onClick={() => onClick(p)}
+        onClick={() => { if (!moved.active()) onClick(p); }}
         aria-label={p.hub ? `${p.label} sector, ${p.sub ?? ""}${p.ghost ? " (switch sector)" : ""}` : `${p.label}${p.node ? `, ${p.node.kicker}` : p.linked ? ", linked source" : ""}`}
         aria-pressed={selected}
         id={p.hub && !p.ghost ? `node-${p.id}` : undefined}
@@ -92,14 +95,58 @@ function NodeEl({ p, hovered, selected, dimmed, flash, ping, from, onHover, onCl
         </span>
       </motion.button>
       <AnimatePresence>{(hovered || selected) && <Reticle size={p.size} color={p.color} />}</AnimatePresence>
-    </div>
+    </motion.div>
   );
 }
 
 // ---------- main ----------
-export function HoloCore() {
+/** A drag ends with a pointerup that would also "click" the node: swallow that one click. */
+function useDragGuard() {
+  const r = useRef(false);
+  const [api] = useState(() => ({
+    start: () => { r.current = true; },
+    end: () => { setTimeout(() => { r.current = false; }, 0); },
+    active: () => r.current,
+  }));
+  return api;
+}
+
+/** The home page: the Holo Core map in the middle, `left` panels beside it, node analysis on the right, ask bar below. */
+export function HoloCore({ left }: { left?: ReactNode }) {
+  const offsets = useOffsets();
+  return <OffsetsCtx.Provider value={offsets}><Home left={left} /></OffsetsCtx.Provider>;
+}
+
+/** Follows the core's drag offset (keywords orbit the core wherever it is pulled). */
+function FollowCore({ children }: { children: ReactNode }) {
+  const o = useOffset("core");
+  return <motion.div style={{ position: "absolute", inset: 0, x: o.x, y: o.y, pointerEvents: "none" }}>{children}</motion.div>;
+}
+
+function CoreEl({ c, d, chunks, embeddedPct, selected, onSelect, onHover, onDrag }: {
+  c: P; d: number; chunks: number; embeddedPct: number; selected: boolean; onSelect: () => void; onHover: (id: string | null) => void; onDrag: (id: string | null) => void;
+}) {
+  const { pulseKey, busy } = useBrain();
+  const o = useOffset("core");
+  const moved = useDragGuard();
+  return (
+    <motion.div drag dragMomentum={false} onDragStart={() => { moved.start(); onDrag("core"); }} onDragEnd={() => { springHome(o); moved.end(); onDrag(null); }}
+      className={`drag core-el${busy ? " busy" : ""}`} style={{ position: "absolute", left: c.x - d / 2, top: c.y - d / 2, width: d, height: d, x: o.x, y: o.y, zIndex: 1 }}>
+      <div className="core-spin" style={{ position: "absolute", inset: 0 }}><ReactorRings /></div>
+      <div style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%,-50%)" }}>
+        <ParticleCore count={chunks} size={Math.round(d * 0.86)} pulseKey={pulseKey} speed={busy ? 2 : 1} />
+      </div>
+      <button onClick={() => { if (!moved.active()) onSelect(); }}
+        onMouseEnter={() => onHover("core")} onMouseLeave={() => onHover(null)} onFocus={() => onHover("core")} onBlur={() => onHover(null)}
+        aria-label={`Holo Core: ${chunks} chunks, ${Math.round(embeddedPct)}% embedded. Drag to move it; it springs back.`} aria-pressed={selected}
+        style={{ position: "absolute", left: "22%", top: "22%", width: "56%", height: "56%", borderRadius: "50%", background: "transparent", border: 0, cursor: "inherit" }} />
+    </motion.div>
+  );
+}
+
+function Home({ left }: { left?: ReactNode }) {
   const g = useBrainGraph();
-  const { snap, cited, pulseKey, burstKey, busy } = useBrain();
+  const { snap, cited, burstKey } = useBrain();
   const reduce = useReducedMotion();
   const [ref, { w, h }] = useSize<HTMLDivElement>();
   const [view, setView] = useState<"radial" | "focus">("radial");
@@ -110,11 +157,8 @@ export function HoloCore() {
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [sel, setSel] = useState<Selection>({ type: "core" });
   const [shock, setShock] = useState({ x: 0, y: 0, color: "#3FD8FF", k: 0 });
-  const [q, setQ] = useState("");
-  const [hits, setHits] = useState<Set<string>>(new Set());
-  const [searchInfo, setSearchInfo] = useState<string | null>(null);
-  const [searching, setSearching] = useState(false);
   const [flashIds, setFlashIds] = useState<Set<string>>(new Set());
+  const [dragId, onDrag] = useState<string | null>(null);
 
   const radial = useMemo(() => (g && w ? radialLayout(g, w, h) : null), [g, w, h]);
   const focus = useMemo(() => (g && w ? focusLayout(g, idx, w, h) : null), [g, idx, w, h]);
@@ -199,61 +243,33 @@ export function HoloCore() {
     else if (p.linked) setSel({ type: "linked", linked: p.linked });
   }
 
-  async function onSearch(e: FormEvent) {
-    e.preventDefault();
-    const text = q.trim();
-    if (text.length < 2 || !g) return;
-    setSearching(true);
-    const r = await runSearch(text, 15);
-    setSearching(false);
-    if (r.kind !== "search") { setSearchInfo(`SEARCH FAILED · ${r.kind === "error" ? r.message : ""}`); return; }
-    const noteIds = new Set(r.results.map((x) => x.note_id));
-    const clientIds = new Set(r.results.map((x) => x.client_id).filter(Boolean));
-    const ids = new Set<string>();
-    for (const s of g.sectors) for (const n of s.items) {
-      if (n.noteId && noteIds.has(n.noteId) && n.sector !== "people" && n.sector !== "actions") ids.add(n.id);
-      if (n.kind === "client" && n.clientId && clientIds.has(n.clientId)) ids.add(n.id);
-    }
-    setHits(ids);
-    setSearchInfo(`${r.results.length} NOTE${r.results.length === 1 ? "" : "S"} MATCHED · ${ids.size} NODE${ids.size === 1 ? "" : "S"} LIT`);
-  }
-
   const zoomed = { scale: 1.6, x: (w / 2 - zoomTo.x) * 0.6, y: (h / 2 - zoomTo.y) * 0.6 };
   const identity = { scale: 1, x: 0, y: 0 };
-  const hoverP = [...(radial && view === "radial" ? [...radial.hubs, ...radial.items] : []), ...(focus && view === "focus" ? [focus.hub, ...focus.items, ...focus.linked, ...focus.ghosts] : [])].find((p) => p.id === hoverId);
+  const hoverP = dragId ? undefined : [...(radial && view === "radial" ? [...radial.hubs, ...radial.items] : []), ...(focus && view === "focus" ? [focus.hub, ...focus.items, ...focus.linked, ...focus.ghosts] : [])].find((p) => p.id === hoverId);
   const hoveredHubKey = hoverId?.startsWith("hub:") ? hoverId.slice(4) : null;
   const burstHub = burstKey ? burstKey % SECTORS.length : -1;
 
   const nodeProps = (p: Placed) => ({
     p, hovered: hoverId === p.id,
     selected: (sel.type === "node" && sel.node.id === p.id) || (sel.type === "sector" && p.hub && !p.ghost && p.id === `hub:${sel.key}`) || (sel.type === "linked" && sel.linked.id === p.id),
-    dimmed: !related(p.id), flash: hits.has(p.id) || flashIds.has(p.id),
+    dimmed: !related(p.id), flash: flashIds.has(p.id),
     ping: !!hoveredHubKey && p.node?.sector === hoveredHubKey,
-    onHover: setHoverId, onClick: clickNode,
+    onHover: setHoverId, onClick: clickNode, onDrag,
   });
 
   return (
-    <div className="core-page">
+    <div className="home">
+      <div className="col home-left">{left}</div>
+      <section className="home-center">
       <div className="core-top">
-        <div>
-          <div className="micro">{view === "radial" ? "SECTOR // ALL" : `SECTOR // ${sector?.label}`}</div>
-          <h2 className="h-display" style={{ fontSize: 22, fontWeight: 900 }}>{view === "radial" ? "HOLO CORE" : sector?.label}</h2>
-        </div>
+        <Greeting />
         <div role="tablist" aria-label="Map view" style={{ display: "flex", gap: 6 }}>
-          <button role="tab" aria-selected={view === "radial"} className={`hud-btn${view === "radial" ? " on" : ""}`} onClick={back}>RADIAL</button>
+          <button role="tab" aria-selected={view === "radial"} className={`hud-btn${view === "radial" ? " on" : ""}`} onClick={back}>ALL SECTORS</button>
           <button role="tab" aria-selected={view === "focus"} className={`hud-btn${view === "focus" ? " on" : ""}`} onClick={() => enterFocus(idx, radial?.hubs[idx])}>FOCUS</button>
         </div>
-        <form className="cmd" onSubmit={onSearch} role="search" style={{ maxWidth: "none" }}>
-          <div className={`cmd-wrap${searching || busy ? " loading" : ""}`}>
-            <label className="sr-only" htmlFor="map-q">Search the map</label>
-            <input id="map-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Speak or type a command…" autoComplete="off" style={{ fontSize: 16, padding: "10px 14px" }} />
-          </div>
-          {hits.size > 0 || searchInfo ? <button type="button" className="hud-btn" onClick={() => { setHits(new Set()); setSearchInfo(null); setQ(""); }}>CLEAR</button> : <button className="hud-btn on">SCAN</button>}
-        </form>
-        {searchInfo && <div className="micro" style={{ gridColumn: "1 / -1", color: "var(--ice)" }} aria-live="polite">{searchInfo}</div>}
       </div>
 
-      <div className="map" ref={ref} onKeyDown={onKey} aria-label="Knowledge map. Tab through nodes, Enter selects, Escape returns to radial view, arrow keys change sector.">
+      <div className={`map${dragId ? " dragging" : ""}`} ref={ref} onKeyDown={onKey} aria-label="Knowledge map. Drag the core or any node and it springs back. Tab through nodes, Enter selects, Escape returns to all sectors, arrow keys change sector.">
         <div className="radar" aria-hidden />
         {!g && <p className="empty" style={{ padding: 20 }}>{snap ? "BUILDING MAP…" : "LINKING MEMORY CORE…"}</p>}
         {g && w > 0 && radial && focus && (
@@ -267,38 +283,34 @@ export function HoloCore() {
                     const a = radial.items.find((x) => x.id === e.a), b = radial.items.find((x) => x.id === e.b);
                     if (!a || !b) return null;
                     const on = edgeOn(e.a, e.b);
-                    return <path key={`x${i}`} d={`M${a.x} ${a.y} Q${(a.x + b.x) / 2 + (radial.c.x - (a.x + b.x) / 2) * 0.35} ${(a.y + b.y) / 2 + (radial.c.y - (a.y + b.y) / 2) * 0.35} ${b.x} ${b.y}`}
+                    const { x: cx, y: cy } = radial.c;
+                    return <LivePath key={`x${i}`} a={a} b={b} build={(ax, ay, bx, by) => `M${ax} ${ay} Q${(ax + bx) / 2 + (cx - (ax + bx) / 2) * 0.35} ${(ay + by) / 2 + (cy - (ay + by) / 2) * 0.35} ${bx} ${by}`}
                       fill="none" stroke={on ? "#BFF4FF" : "#3FD8FF"} strokeOpacity={on ? 0.9 : hoverId ? 0.04 : 0.1} strokeWidth={on ? 1.4 : 0.8} style={{ transition: "stroke-opacity .25s" }} />;
                   })}
                   {radial.items.map((it) => {
                     const hub = radial.hubs[it.sectorIdx!];
-                    return <FlowEdge key={`i${it.id}`} d={`M${it.x} ${it.y} L${hub.x} ${hub.y}`} color={it.color} packets={1} dur={3} active={edgeOn(it.id, hub.id)} dim={edgeDim(it.id, hub.id)} />;
+                    return <LiveFlow key={`i${it.id}`} a={it} b={hub} color={it.color} packets={1} dur={3} active={edgeOn(it.id, hub.id)} dim={edgeDim(it.id, hub.id)} />;
                   })}
                   {radial.hubs.map((hb, i) => {
-                    const dx = hb.x - radial.c.x, dy = hb.y - radial.c.y, d = Math.hypot(dx, dy) || 1;
-                    const ex = radial.c.x + (dx / d) * radial.coreD * 0.5, ey = radial.c.y + (dy / d) * radial.coreD * 0.5;
-                    return <FlowEdge key={`h${hb.id}`} d={`M${hb.x} ${hb.y} L${ex} ${ey}`} color={hb.color} packets={2} active={edgeOn(hb.id, "core") || hoverId === hb.id} dim={edgeDim(hb.id, "core")} burst={i === burstHub ? burstKey : 0} />;
+                    const r = radial.coreD * 0.5;
+                    return <LiveFlow key={`h${hb.id}`} a={hb} b={{ id: "core", ...radial.c }} build={(ax, ay, bx, by) => {
+                      const dx = ax - bx, dy = ay - by, d = Math.hypot(dx, dy) || 1;
+                      return `M${ax} ${ay} L${bx + (dx / d) * r} ${by + (dy / d) * r}`;
+                    }} color={hb.color} packets={2} active={edgeOn(hb.id, "core") || hoverId === hb.id} dim={edgeDim(hb.id, "core")} burst={i === burstHub ? burstKey : 0} />;
                   })}
                 </svg>
-                {/* core */}
-                <div style={{ position: "absolute", left: radial.c.x - radial.coreD / 2, top: radial.c.y - radial.coreD / 2, width: radial.coreD, height: radial.coreD }} className={busy ? "busy" : undefined}>
-                  <div style={{ position: "absolute", inset: 0 }}><ReactorRings /></div>
-                  <div style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%,-50%)" }}>
-                    <ParticleCore count={g.chunks} size={Math.round(radial.coreD * 0.86)} pulseKey={pulseKey} speed={busy ? 2 : 1} />
-                  </div>
-                  <button onClick={() => { setSel({ type: "core" }); setShock((x) => ({ x: radial.c.x, y: radial.c.y, color: "#3FD8FF", k: x.k + 1 })); }}
-                    onMouseEnter={() => setHoverId("core")} onMouseLeave={() => setHoverId(null)} onFocus={() => setHoverId("core")} onBlur={() => setHoverId(null)}
-                    aria-label={`Holo Core: ${g.chunks} chunks, ${Math.round(g.embeddedPct)}% embedded`} aria-pressed={sel.type === "core"}
-                    style={{ position: "absolute", left: "30%", top: "30%", width: "40%", height: "40%", borderRadius: "50%", background: "transparent", border: 0, cursor: "pointer" }} />
-                </div>
+                <CoreEl c={radial.c} d={radial.coreD} chunks={g.chunks} embeddedPct={g.embeddedPct} selected={sel.type === "core"} onHover={setHoverId} onDrag={onDrag}
+                  onSelect={() => { setSel({ type: "core" }); setShock((x) => ({ x: radial.c.x, y: radial.c.y, color: "#3FD8FF", k: x.k + 1 })); }} />
+                <FollowCore>
                 {g.keywords.words.map((k, i) => {
                   const a = (i / g.keywords.words.length) * Math.PI * 2 + 0.3;
                   const r = radial.coreD * 0.62 + (i % 2) * 18;
                   return <span key={k} className="kw" style={{ left: radial.c.x + r * Math.cos(a), top: radial.c.y + r * Math.sin(a) * 0.82, animationDelay: `${-i * 0.7}s` }}>{k}</span>;
                 })}
                 <span className="micro" style={{ position: "absolute", left: radial.c.x, top: radial.c.y + radial.coreD * 0.62 + 34, transform: "translateX(-50%)", color: "var(--dim)" }}>
-                  {g.keywords.auto ? "KEYWORDS (AUTO)" : "TOP TOPIC TAGS"}
+                  {g.keywords.auto ? "KEYWORDS" : "TOP TOPIC TAGS"}
                 </span>
+                </FollowCore>
                 {radial.hubs.map((p) => <NodeEl key={p.id} {...nodeProps(p)} />)}
                 {radial.items.map((p) => <NodeEl key={p.id} {...nodeProps(p)} />)}
               </motion.div>
@@ -319,24 +331,24 @@ export function HoloCore() {
                       {focus.linked.map((l) => l.linked!.feeds.map((f) => {
                         const it = focus.items.find((x) => x.id === f);
                         if (!it) return null;
-                        return <FlowEdge key={`${l.id}>${f}`} d={`M${l.x} ${l.y} L${it.x} ${it.y}`} color={LINKED_COLOR} packets={1} dur={2.6} draw delay={0.3} active={edgeOn(l.id, f)} dim={edgeDim(l.id, f)} />;
+                        return <LiveFlow key={`${l.id}>${f}`} a={l} b={it} color={LINKED_COLOR} packets={1} dur={2.6} draw delay={0.3} active={edgeOn(l.id, f)} dim={edgeDim(l.id, f)} />;
                       }))}
                       {focus.items.map((it, k) => {
-                        const sy = it.y + 44;
+                        const hub = focus.hub;
                         return (
                           <g key={`f${it.id}`} className={`edge-g${hoverId && !related(it.id) ? " edge-dim" : ""}`}>
-                            <motion.path d={`M${it.x} ${it.y + 20} L${it.x} ${sy}`} stroke={it.color} strokeWidth="1.4" fill="none" initial={reduce ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.5, delay: 0.2 + k * 0.06 }} />
-                            <motion.path className="march" d={`M${it.x} ${sy + 46} C${it.x} ${focus.hub.y - 70} ${focus.hub.x} ${focus.hub.y - 90} ${focus.hub.x} ${focus.hub.y - 36}`}
+                            <LivePath a={it} b={it} build={(ax, ay) => `M${ax} ${ay + 20} L${ax} ${ay + 44}`} stroke={it.color} strokeWidth="1.4" fill="none" initial={reduce ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.5, delay: 0.2 + k * 0.06 }} />
+                            <LivePath className="march" a={it} b={hub} build={(ax, ay, bx, by) => `M${ax} ${ay + 90} C${ax} ${by - 70} ${bx} ${by - 90} ${bx} ${by - 36}`}
                               stroke={it.color} strokeOpacity={edgeOn(it.id, focus.hub.id) ? 1 : 0.6} strokeWidth="2" fill="none" initial={reduce ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.5, delay: 0.25 + k * 0.06 }} />
                           </g>
                         );
                       })}
                     </svg>
                     {focus.items.map((it, k) => (
-                      <motion.div key={`sq${it.id}`} className="fact" style={{ left: it.x, top: it.y + 44, background: it.color, boxShadow: `0 0 12px ${it.color}`, opacity: hoverId && !related(it.id) ? 0.25 : 1 }}
+                      <FollowNode key={`sq${it.id}`} id={it.id}><motion.div className="fact" style={{ left: it.x, top: it.y + 44, background: it.color, boxShadow: `0 0 12px ${it.color}`, opacity: hoverId && !related(it.id) ? 0.25 : 1 }}
                         initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: hoverId && !related(it.id) ? 0.25 : 1, y: 0 }} transition={{ delay: 0.3 + k * 0.06 }}>
                         {it.node?.fact}
-                      </motion.div>
+                      </motion.div></FollowNode>
                     ))}
                     {focus.linked.map((p) => <NodeEl key={p.id} {...nodeProps(p)} />)}
                     {focus.items.map((p, k) => <NodeEl key={p.id} {...nodeProps(p)} from={{ x: focus.hub.x, y: focus.hub.y, delay: 0.1 + k * 0.06 }} />)}
@@ -367,10 +379,17 @@ export function HoloCore() {
         )}
       </div>
 
-      {g && <Rail g={g} view={view} idx={idx} sel={sel} setSel={setSel} enterFocus={(i) => enterFocus(i, radial?.hubs[i])} />}
       {g && <MobileMap g={g} />}
+      <div className="home-ask"><Command greeting={false} /></div>
+      </section>
+      {g ? <Rail g={g} view={view} idx={idx} sel={sel} setSel={setSel} enterFocus={(i) => enterFocus(i, radial?.hubs[i])} /> : <aside className="rail" />}
     </div>
   );
+}
+
+function FollowNode({ id, children }: { id: string; children: ReactNode }) {
+  const o = useOffset(id);
+  return <motion.div style={{ position: "absolute", inset: 0, x: o.x, y: o.y, pointerEvents: "none" }}>{children}</motion.div>;
 }
 
 /** < 760px: core on top + vertical list of sectors. */
