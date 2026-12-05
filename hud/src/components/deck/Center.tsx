@@ -64,7 +64,7 @@ export function Command({ greeting = true }: { greeting?: boolean }) {
     const s: string[] = [];
     const recentClient = snap.notes.find((n) => n.client_id)?.client_id;
     const target = next?.title ?? snap.clients.find((c) => c.id === recentClient)?.name ?? snap.clients[0]?.name;
-    if (target) s.push(`Brief me for ${target}`);
+    if (target) s.push(`What's open with ${target}?`);
     if (people[0]) s.push(`What did ${people[0].name} say in our last call?`);
     if (snap.offers.length) s.push("Which offer fits a one-off client?");
     return s;

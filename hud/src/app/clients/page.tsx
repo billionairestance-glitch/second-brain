@@ -6,12 +6,12 @@ import { Header } from "@/components/hud/Header";
 import { HudPanel } from "@/components/hud/HudPanel";
 import { Badge, Drawer, ErrorLine, ExtLink, Loading, PageHead } from "@/components/ui/ui";
 import { ProjectForm } from "@/components/tasks/forms";
-import { BriefView, type BriefData } from "@/components/clients/Brief";
+import { PreCallBrief } from "@/components/clients/Brief";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { invoke, sb } from "@/lib/supabase";
+import { sb } from "@/lib/supabase";
 import { must, useLoad } from "@/lib/app/useLoad";
 import { useClients, useProjects, type Client } from "@/lib/app/data";
-import { fmtDate, friendly } from "@/lib/app/fmt";
+import { fmtDate } from "@/lib/app/fmt";
 
 export default function ClientsPage() {
   return (
@@ -60,8 +60,6 @@ function Clients() {
 
 function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
   const { openNote, pushToast, dataChanged } = useBrain();
-  const [brief, setBrief] = useState<{ busy: boolean; data: BriefData | null; err: string | null }>({ busy: false, data: null, err: null });
-  const [withAi, setWithAi] = useState(true);
   const [pf, setPf] = useState(false);
   const projects = useLoad(async () => {
     const ps = must(await sb().from("projects").select("*").eq("client_id", c.id).order("name"));
@@ -73,24 +71,14 @@ function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
   }, [c.id]);
   const timeline = useLoad(async () => must(await sb().from("v_client_timeline").select("*").eq("client_id", c.id).limit(100)), [c.id]);
 
-  async function runBrief() {
-    setBrief({ busy: true, data: null, err: null });
-    const r = await invoke<BriefData>("pre-call-brief", { client_id: c.id, include_brief: withAi });
-    setBrief(r.ok ? { busy: false, data: r.data, err: null } : { busy: false, data: null, err: friendly(r.message) });
-  }
-
   return (
     <div className="stack">
       <HudPanel title="CLIENT" readout={<Badge kind={c.status === "active" ? "ok" : "neutral"}>{c.status}</Badge>}>
         <div className="meta">{c.company && <span>{c.company}</span>}{c.industry && <span>{c.industry}</span>}</div>
         {c.notes && <p className="muted">{c.notes}</p>}
-        <div className="frow">
-          <button className="hud-btn on" disabled={brief.busy} onClick={() => void runBrief()}>{brief.busy ? "BUILDING…" : "PRE-CALL BRIEF"}</button>
-          <label className="inline check"><input type="checkbox" className="chk" checked={withAi} onChange={(e) => setWithAi(e.target.checked)} /> Include AI summary</label>
-        </div>
-        {brief.err && <p className="notice">{brief.err}</p>}
-        {brief.data && <BriefView b={brief.data} />}
       </HudPanel>
+
+      <PreCallBrief c={c} />
 
       <HudPanel title="PROJECTS" readout={<button className="hud-btn" onClick={() => setPf(true)}>+ NEW PROJECT</button>}>
         <ErrorLine>{projects.error}</ErrorLine>

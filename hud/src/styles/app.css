@@ -134,3 +134,6 @@ textarea { resize: vertical; line-height: 1.45; }
 @media (max-width: 1023px) { .home-top { grid-template-columns: 1fr; padding: 14px 14px 0; } }
 .recent-row .title.static { cursor: pointer; }
 .inline-fix { margin-top: 6px; padding: 8px; border: 1px dashed rgba(63, 216, 255, 0.3); }
+.brief > summary { list-style: none; display: inline-flex; margin-bottom: 10px; cursor: pointer; }
+.brief > summary::-webkit-details-marker { display: none; }
+.brief { scroll-margin-top: 90px; }
