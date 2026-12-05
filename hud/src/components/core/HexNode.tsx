@@ -6,7 +6,7 @@ import { HudPanel } from "../hud/HudPanel";
 import { useScramble, useTypewriter } from "../hud/fx/text";
 
 export const GLYPH: Record<GNode["kind"] | "hub" | "linked", string> = {
-  call: "☎", person: "◉", client: "◆", offer: "◈", framework: "▦", action: "✓", task: "✓", system: "⚙", hub: "", linked: "◇",
+  call: "☎", person: "◉", client: "◆", offer: "◈", framework: "▦", action: "✓", task: "✓", hub: "", linked: "◇",
 };
 
 function hexPoints(r: number) {

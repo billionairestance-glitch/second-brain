@@ -1,14 +1,10 @@
 "use client";
-import { Header } from "@/components/hud/Header";
-import { HoloCore } from "@/components/core/HoloCore";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
-export default function CorePage() {
-  return (
-    <>
-      <Header />
-      <main>
-        <HoloCore />
-      </main>
-    </>
-  );
+/** The Holo Core now lives on the home page; keep old /core/ links working. */
+export default function CoreRedirect() {
+  const router = useRouter();
+  useEffect(() => { router.replace("/"); }, [router]);
+  return null;
 }

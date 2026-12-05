@@ -9,13 +9,11 @@ import { StatusDot } from "./HudPanel";
 // One nav for the whole site. Classic-app pages (same sign-in) are deep-linked by hash; the classic header mirrors this list.
 const NAV: { label: string; href: string; internal: boolean }[] = [
   { label: "DECK", href: "/", internal: true },
-  { label: "HOLO CORE", href: "/core/", internal: true },
   { label: "CALLS", href: "/classic/#calls", internal: false },
   { label: "TASKS", href: "/classic/#tasks", internal: false },
   { label: "CLIENTS", href: "/classic/#clients", internal: false },
   { label: "LIBRARY", href: "/classic/#library", internal: false },
   { label: "ASK", href: "/classic/#ask", internal: false },
-  { label: "LOGS", href: "/logs/", internal: true },
 ];
 
 function useClock() {

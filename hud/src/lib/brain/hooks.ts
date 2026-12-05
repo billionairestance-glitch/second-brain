@@ -177,11 +177,6 @@ export function useTimeline(days = 30) {
   }, [snap, days]);
 }
 
-export function useEventStream() {
-  const { events, freshIds, realtime } = useBrain();
-  return { events, freshIds, realtime };
-}
-
 export function useNextCall() {
   const { snap } = useBrain();
   return useMemo(() => {

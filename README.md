@@ -33,9 +33,8 @@ so one sign-in covers both (the HUD's CALLS / CLIENTS / OFFERS links deep-link i
 
 | Page | What it shows (all live from Supabase, owner-only via RLS) |
 |---|---|
-| `/` Command Deck | Subsystems (status from the latest `ingest_log` event per pipeline), memory density (chunks per note), reactor orb with one particle per chunk, Ask (Enter) with cited answers, and the 503 "AI CORE OFFLINE" fallback with sources and "Search instead". Also gauges (embedded / summarized / topic-tagged), the priority queue (tasks plus your action items, toggles persist), the live event stream (Realtime) and a 30-day capture timeline |
-| `/core/` Holo Core | Radial knowledge map with 6 sectors (calls, people, clients, offers + frameworks, actions, system) built from real rows. Click a hub for FOCUS view. Node analysis with ANALYZE (scoped `ask`) and OPEN. Keys: Tab / Enter / Esc / ← → |
-| `/logs/` | Last 300 `ingest_log` rows, filter by level |
+| `/` Command Deck + Holo Core | One page. Middle: the Holo Core map, a radial knowledge map with 5 sectors (calls, people, clients, offers + frameworks, actions) built from real rows, around a rotating particle core (one particle per chunk). Drag the core or any node and it springs back home with a bounce (the rotation and bounce play even with reduced motion, by choice). Click a hub for FOCUS view; keys Tab / Enter / Esc / ← →. Below the map: Ask (Enter) with cited answers (cited nodes flash), and the 503 "AI CORE OFFLINE" fallback with sources and "Search instead". Left: priority queue (tasks plus your action items, toggles persist), gauges (embedded / summarized / topic-tagged), memory density. Right: node analysis with ANALYZE (scoped `ask`) and OPEN, legend, directory. Bottom: 30-day capture timeline. Raw pipeline events stay on `/logs/` (not in the menu; open it by URL); `/core/` redirects here |
+| `/logs/` (not in the menu) | Last 300 `ingest_log` rows, filter by level |
 | `/login/` | Email + password sign-in (same Supabase account) |
 
 - Data layer: `hud/src/lib/brain/` (`snapshot.ts` loads everything in one parallel round; `hooks.ts`, `graph.ts` derive views; `BrainProvider.tsx` holds the Realtime channel on `ingest_log` INSERTs and `tasks` changes).
@@ -50,7 +49,7 @@ so one sign-in covers both (the HUD's CALLS / CLIENTS / OFFERS links deep-link i
 
 A static, no-build web interface. Sign in with your Supabase account (email + password).
 
-It wears the HUD skin (same tokens, fonts in `web/fonts/`, header and nav as the HUD pages), so the whole site looks like one app. The nav is shared: DECK · HOLO CORE · CALLS · TASKS · CLIENTS · LIBRARY · ASK · LOGS. The open tab is kept in the URL hash (`#tasks`, `#calls:digests`); with no hash it opens on Calls. The old Dashboard tab is still reachable at `#dashboard` but left out of the nav (the Deck replaces it); "Run weekly review" lives in Calls → Digests.
+It wears the HUD skin (same tokens, fonts in `web/fonts/`, header and nav as the HUD pages), so the whole site looks like one app. The nav is shared: DECK · CALLS · TASKS · CLIENTS · LIBRARY · ASK. The open tab is kept in the URL hash (`#tasks`, `#calls:digests`); with no hash it opens on Calls. The old Dashboard tab is still reachable at `#dashboard` but left out of the nav (the Deck replaces it); "Run weekly review" lives in Calls → Digests.
 
 | Tab | What it does |
 |---|---|

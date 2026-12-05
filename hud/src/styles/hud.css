@@ -249,9 +249,19 @@ button { font: inherit; color: inherit; }
 .field input { background: rgba(2, 10, 18, 0.8); border: 1px solid rgba(63, 216, 255, 0.45); color: var(--ice-2); padding: 10px 12px; font: inherit; font-size: 16px; border-radius: 2px; }
 
 /* ---------- Holo Core map ---------- */
-.core-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 290px); gap: 18px; padding: 14px 28px 28px; }
-.core-top { grid-column: 1 / -1; display: grid; grid-template-columns: auto auto 1fr; gap: 16px; align-items: center; }
-.map { position: relative; min-height: 720px; height: calc(100vh - 190px); overflow: hidden; border: 1px solid var(--line); background: rgba(2, 8, 14, 0.5); }
+/* home = deck + holo core: left panels | map + ask | node analysis */
+.home { display: grid; grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(260px, 300px); gap: 18px; padding: 14px 28px 18px; align-items: start; }
+.home-center { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.home-ask { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.home-ask .cmd { width: 100%; }
+.core-top { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
+.core-top .greet { text-align: left; font-size: 26px; margin: 0; }
+.core-top .status-line { text-align: left; margin: 4px 0 0; }
+.map { position: relative; min-height: 600px; height: calc(100vh - 300px); overflow: hidden; border: 1px solid var(--line); background: rgba(2, 8, 14, 0.5); }
+.drag { cursor: grab; touch-action: none; }
+.drag .node { cursor: inherit; }
+.map.dragging, .map.dragging * { cursor: grabbing !important; }
+.core-spin > svg { width: 100%; height: 100%; animation: spin 90s linear infinite; }
 .map.crosshair, .map.crosshair * { cursor: none; }
 .map-layer { position: absolute; inset: 0; transform-origin: center; }
 .map svg.edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -291,9 +301,14 @@ button { font: inherit; color: inherit; }
 .dir button { text-align: left; background: none; border: 0; border-left: 2px solid transparent; padding: 6px 8px; cursor: pointer; color: var(--text); font-size: 14px; display: flex; justify-content: space-between; gap: 8px; }
 .dir button:hover, .dir button[aria-current="true"] { border-left-color: var(--c, var(--cyan)); background: rgba(63, 216, 255, 0.06); }
 .mobile-map { display: none; }
+@media (max-width: 1279px) {
+  .home { grid-template-columns: minmax(0, 1fr) minmax(260px, 290px); }
+  .home-left { grid-column: 1 / -1; order: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+}
 @media (max-width: 1023px) {
-  .core-page { grid-template-columns: 1fr; padding: 14px; }
-  .core-top { grid-template-columns: 1fr; }
+  .home { grid-template-columns: 1fr; padding: 14px; }
+  .home-left { order: 1; }
+  .home .rail { order: 2; }
 }
 @media (max-width: 760px) {
   .map { display: none; }
@@ -323,6 +338,11 @@ button { font: inherit; color: inherit; }
   * { scroll-behavior: auto !important; }
 }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+/* the owner wants the core to keep rotating even with reduced motion on */
+@media (prefers-reduced-motion: reduce) {
+  .core-spin .ring { animation: spin calc(var(--d) / var(--spin-mult)) linear infinite !important; }
+  .core-spin .ring.rev { animation-direction: reverse !important; }
+}
 
 .node.flash .hexwrap { animation: nodeflash 0.7s ease-in-out 4; }
 @keyframes nodeflash { 50% { filter: drop-shadow(0 0 14px #fff) brightness(1.8); } }

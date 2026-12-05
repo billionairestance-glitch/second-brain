@@ -1,11 +1,12 @@
 "use client";
 import { Header } from "@/components/hud/Header";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { DensityPanel, EventStream, GaugesPanel, PriorityQueue, SubsystemsPanel } from "@/components/deck/Panels";
-import { Command, Orb } from "@/components/deck/Center";
+import { DensityPanel, GaugesPanel, PriorityQueue } from "@/components/deck/Panels";
+import { HoloCore } from "@/components/core/HoloCore";
 import { CaptureTimeline } from "@/components/deck/Timeline";
 
-export default function CommandDeck() {
+/** Home: the Command Deck and the Holo Core in one page. */
+export default function Home() {
   const { error, refetch } = useBrain();
   return (
     <>
@@ -15,23 +16,11 @@ export default function CommandDeck() {
           ● MEMORY CORE OFFLINE · {error} <button className="hud-btn" onClick={() => void refetch()} style={{ marginLeft: "auto" }}>RETRY</button>
         </div>
       )}
-      <main className="deck">
-        <div className="col">
-          <SubsystemsPanel index={0} />
-          <DensityPanel index={1} />
-        </div>
-        <div className="col center-col">
-          <Orb />
-          <Command />
-        </div>
-        <div className="col">
-          <GaugesPanel index={2} />
-          <PriorityQueue index={3} />
-          <EventStream index={4} />
-        </div>
+      <main>
+        <HoloCore left={<><PriorityQueue index={0} /><GaugesPanel index={1} /><DensityPanel index={2} /></>} />
       </main>
       <div className="full">
-        <CaptureTimeline index={5} />
+        <CaptureTimeline index={3} />
       </div>
     </>
   );
