@@ -11,7 +11,7 @@ import { StatusDot } from "./HudPanel";
 const NAV: { label: string; href: string }[] = [
   { label: "DECK", href: "/" },
   { label: "CALLS", href: "/calls/" },
-  { label: "TASKS", href: "/tasks/" },
+  { label: "TASKS & PROJECTS", href: "/tasks/" },
   { label: "CLIENTS", href: "/clients/" },
   { label: "LIBRARY", href: "/library/" },
   { label: "ASK", href: "/ask/" },

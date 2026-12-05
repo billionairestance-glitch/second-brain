@@ -50,7 +50,7 @@ export default function TasksPage() {
     <>
       <Header />
       <main className="page">
-        <PageHead kicker="WORK" title="Tasks">
+        <PageHead kicker="WORK" title="Tasks & projects">
           <button className="hud-btn" onClick={() => setDrawer({ kind: "project", project: null, clientId: f.client || null })}>+ NEW PROJECT</button>
           <button className="hud-btn on" onClick={() => setDrawer({ kind: "task", task: null, defaults: { client_id: f.client || null, project_id: f.project || null } })}>+ NEW TASK</button>
         </PageHead>
