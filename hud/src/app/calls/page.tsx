@@ -5,7 +5,6 @@ import { Header } from "@/components/hud/Header";
 import { HudPanel } from "@/components/hud/HudPanel";
 import { Badge, Drawer, ErrorLine, ExtLink, Loading, PageHead, Seg } from "@/components/ui/ui";
 import { ScheduleForm } from "@/components/calls/ScheduleForm";
-import { CaptureForm, emptyDraft } from "@/components/calls/CaptureForm";
 import { Attention } from "@/components/calls/Attention";
 import { useBrain } from "@/lib/brain/BrainProvider";
 import { sb, invoke } from "@/lib/supabase";
@@ -13,8 +12,8 @@ import { must, useLoad } from "@/lib/app/useLoad";
 import { nameOf, useClients, type Scheduled } from "@/lib/app/data";
 import { fmtDate, fmtDateTime, friendly, typeLabel } from "@/lib/app/fmt";
 
-type Sub = "upcoming" | "calls" | "record" | "attention" | "digests";
-const SUBS: [Sub, string][] = [["upcoming", "Upcoming"], ["calls", "Calls"], ["record", "Record a note"], ["attention", "Needs attention"], ["digests", "Digests"]];
+type Sub = "upcoming" | "calls" | "attention" | "digests";
+const SUBS: [Sub, string][] = [["upcoming", "Upcoming"], ["calls", "Calls"], ["attention", "Needs attention"], ["digests", "Digests"]];
 
 /** Sub-view lives in the hash (#digests), like the classic app's #calls:digests. */
 function useHashSub(): [Sub, (s: Sub) => void] {
@@ -36,7 +35,6 @@ export default function CallsPage() {
   const clients = useClients();
   const [sched, setSched] = useState<{ open: boolean; call: Scheduled | null }>({ open: false, call: null });
   const { dataChanged, pushToast } = useBrain();
-  const [draft, setDraft] = useState(emptyDraft);
 
   return (
     <>
@@ -48,12 +46,6 @@ export default function CallsPage() {
         <Seg label="Calls view" value={sub} options={SUBS} onChange={setSub} />
         {sub === "upcoming" && <Upcoming onEdit={(call) => setSched({ open: true, call })} />}
         {sub === "calls" && <CallsList />}
-        {sub === "record" && (
-          <HudPanel title="RECORD A NOTE">
-            <CaptureForm clients={clients.data ?? []} draft={draft} setDraft={setDraft}
-              onSaved={(m) => { setDraft(emptyDraft()); pushToast({ level: "info", title: m }); dataChanged(); }} />
-          </HudPanel>
-        )}
         {sub === "attention" && <Attention />}
         {sub === "digests" && <Digests />}
       </main>

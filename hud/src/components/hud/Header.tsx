@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { sb } from "@/lib/supabase";
 import { GlobalSearch } from "./GlobalSearch";
+import { CaptureButton } from "./Capture";
 import { TZ, useSubsystems } from "@/lib/brain/hooks";
 import { StatusDot } from "./HudPanel";
 
@@ -50,6 +51,7 @@ export function Header() {
       </nav>
       <div className="hud-tools">
         <GlobalSearch />
+        <CaptureButton />
       </div>
       <div className="hud-status">
         <div className="mono dim" style={{ fontSize: 12 }} suppressHydrationWarning>{date} · BELGRADE</div>
