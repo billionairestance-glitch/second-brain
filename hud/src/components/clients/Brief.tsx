@@ -41,10 +41,15 @@ export function PreCallBrief({ c }: { c: Client }) {
     if (!open) return null;
     const [rpc, tasks, fn] = await Promise.all([
       sb().rpc("client_brief_data", { p_client_id: c.id, p_calls: 5 }),
-      sb().from("tasks").select("id, title, status, due_date, project_id").eq("client_id", c.id).neq("status", "done").order("due_date", { ascending: true, nullsFirst: false }),
+      sb().from("tasks").select("id, title, status, due_date, project_id, action_item_id").eq("client_id", c.id).neq("status", "done").order("due_date", { ascending: true, nullsFirst: false }),
       invoke<Fn>("pre-call-brief", { client_id: c.id, include_brief: false }),
     ]);
-    return { b: must(rpc) as unknown as BriefRpc, tasks: must(tasks), matches: fn.ok ? fn.data.relevant_frameworks_and_offers ?? [] : [], matchErr: fn.ok ? null : friendly(fn.message) };
+    const b = must(rpc) as unknown as BriefRpc;
+    const t = must(tasks);
+    // an action item that already became a task is shown once, as the task
+    const asTask = new Set(t.map((x) => x.action_item_id).filter(Boolean));
+    b.open_action_items = b.open_action_items.filter((a) => !asTask.has(a.id));
+    return { b, tasks: t, matches: fn.ok ? fn.data.relevant_frameworks_and_offers ?? [] : [], matchErr: fn.ok ? null : friendly(fn.message) };
   }, [c.id, open]);
 
   async function addAi() {

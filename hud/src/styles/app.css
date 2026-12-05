@@ -114,6 +114,13 @@ textarea { resize: vertical; line-height: 1.45; }
 .task-card .title { font-weight: 700; font-size: 15px; color: var(--ice-2); }
 .status-sel { flex: none; font-size: 13px; padding: 4px 6px; }
 
+.hud-nav a { white-space: nowrap; }
+@media (max-width: 1600px) {
+  .hud-header { gap: 16px; grid-template-columns: auto 1fr minmax(200px, 260px) auto; }
+  .hud-nav { gap: 0; }
+  .hud-nav a { letter-spacing: 0.12em; padding: 8px 8px; }
+  .hud-nav a[aria-current="page"]::after { left: 8px; right: 8px; }
+}
 @media (max-width: 1100px) {
   .hud-header { grid-template-columns: auto 1fr auto; }
   .hud-tools { grid-column: 1 / -1; order: 4; }
@@ -121,7 +128,9 @@ textarea { resize: vertical; line-height: 1.45; }
 @media (max-width: 1023px) {
   .page { padding: 14px; }
   .two-col { grid-template-columns: 1fr; }
-  .hud-tools { grid-column: auto; }
+  .hud-header { grid-template-columns: minmax(0, 1fr); }
+  .hud-tools { grid-column: auto; order: 0; }
+  .hud-nav { justify-content: flex-start; }
 }
 @media (max-width: 700px) {
   .board { grid-template-columns: 1fr; }
