@@ -219,13 +219,6 @@ button { font: inherit; color: inherit; }
 @keyframes fresh { from { background: rgba(63, 216, 255, 0.25); border-left-color: var(--cyan); } to { background: transparent; border-left-color: transparent; } }
 .stream { max-height: 340px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(63, 216, 255, 0.3) transparent; }
 
-/* timeline */
-.timeline { position: relative; height: 190px; }
-.timeline svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.tl-mark { position: absolute; transform: translate(-50%, -50%) rotate(45deg); width: 12px; height: 12px; border: 1px solid #fff; cursor: pointer; padding: 0; }
-.tl-mark:hover, .tl-mark:focus-visible { transform: translate(-50%, -50%) rotate(45deg) scale(1.35); }
-.tl-label { position: absolute; transform: translateX(-50%); font-size: 12px; color: var(--muted); white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-
 /* toasts */
 .toasts { position: fixed; top: 16px; right: 16px; z-index: 60; display: flex; flex-direction: column; gap: 8px; width: 320px; max-width: calc(100vw - 32px); }
 .toast { border-left: 3px solid var(--c, var(--cyan)); }

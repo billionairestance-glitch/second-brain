@@ -2,7 +2,7 @@
 import { Header } from "@/components/hud/Header";
 import { useBrain } from "@/lib/brain/BrainProvider";
 import { HoloCore } from "@/components/core/HoloCore";
-import { CaptureTimeline } from "@/components/deck/Timeline";
+import { RecentlyAdded } from "@/components/home/RecentlyAdded";
 import { NextCallCard, TodaysTasks } from "@/components/home/HomeTop";
 
 /** Home, top to bottom: next call, today's tasks, the knowledge graph (Holo Core), recently added. */
@@ -24,7 +24,7 @@ export default function Home() {
         <HoloCore />
       </main>
       <div className="full">
-        <CaptureTimeline index={2} />
+        <RecentlyAdded index={2} />
       </div>
     </>
   );
