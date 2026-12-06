@@ -2,18 +2,20 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BASE_PATH, sb } from "@/lib/supabase";
+import { sb } from "@/lib/supabase";
+import { GlobalSearch } from "./GlobalSearch";
+import { CaptureButton } from "./Capture";
 import { TZ, useSubsystems } from "@/lib/brain/hooks";
 import { StatusDot } from "./HudPanel";
 
-// One nav for the whole site. Classic-app pages (same sign-in) are deep-linked by hash; the classic header mirrors this list.
-const NAV: { label: string; href: string; internal: boolean }[] = [
-  { label: "DECK", href: "/", internal: true },
-  { label: "CALLS", href: "/classic/#calls", internal: false },
-  { label: "TASKS", href: "/classic/#tasks", internal: false },
-  { label: "CLIENTS", href: "/classic/#clients", internal: false },
-  { label: "LIBRARY", href: "/classic/#library", internal: false },
-  { label: "ASK", href: "/classic/#ask", internal: false },
+// One nav for the whole app: every item is a Next.js route.
+const NAV: { label: string; href: string }[] = [
+  { label: "DECK", href: "/" },
+  { label: "CALLS", href: "/calls/" },
+  { label: "TASKS & PROJECTS", href: "/tasks/" },
+  { label: "CLIENTS", href: "/clients/" },
+  { label: "LIBRARY", href: "/library/" },
+  { label: "ASK", href: "/ask/" },
 ];
 
 function useClock() {
@@ -43,14 +45,14 @@ export function Header() {
       </div>
       <nav className="hud-nav" aria-label="Main">
         {NAV.map((n) => {
-          const active = n.internal && (n.href === "/" ? path === "/" : path?.startsWith(n.href.replace(/\/$/, "")));
-          return n.internal ? (
-            <Link key={n.label} href={n.href} aria-current={active ? "page" : undefined}>{n.label}</Link>
-          ) : (
-            <a key={n.label} href={`${BASE_PATH}${n.href}`}>{n.label}</a>
-          );
+          const active = n.href === "/" ? path === "/" : path?.startsWith(n.href.replace(/\/$/, ""));
+          return <Link key={n.label} href={n.href} aria-current={active ? "page" : undefined}>{n.label}</Link>;
         })}
       </nav>
+      <div className="hud-tools">
+        <GlobalSearch />
+        <CaptureButton />
+      </div>
       <div className="hud-status">
         <div className="mono dim" style={{ fontSize: 12 }} suppressHydrationWarning>{date} · BELGRADE</div>
         <div className="sys" style={{ color: subs.length === 0 ? "var(--dim)" : degraded ? "var(--warn)" : "var(--ok)" }}>

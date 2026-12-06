@@ -5,6 +5,7 @@ import { sb } from "@/lib/supabase";
 import { BrainProvider } from "@/lib/brain/BrainProvider";
 import { Toasts } from "./hud/Toasts";
 import { NoteSheet } from "./hud/NoteSheet";
+import { CaptureDrawer } from "./hud/Capture";
 import { Boot } from "./hud/fx/Boot";
 
 /** Auth gate: signed out → /login/. Signed in → BrainProvider (owner-scoped data via RLS). */
@@ -44,6 +45,7 @@ export function Providers({ children }: { children: ReactNode }) {
       </Boot>
       <Toasts />
       <NoteSheet />
+      <CaptureDrawer />
     </BrainProvider>
   );
 }

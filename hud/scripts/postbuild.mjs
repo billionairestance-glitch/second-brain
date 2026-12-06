@@ -1,9 +1,7 @@
 // Post-processing for the GitHub Pages static export (run after `next build`):
-// 1. Copies the classic no-build app (../web) to out/classic/, so the HUD's CALLS / CLIENTS / OFFERS links
-//    open it on the same origin (shared Supabase sign-in).
-// 2. Flattens nested route-segment payloads: the client prefetches "core/__next.core.__PAGE__.txt" but the
+// Flattens nested route-segment payloads: the client prefetches "core/__next.core.__PAGE__.txt" but the
 //    export writes "core/__next.core/__PAGE__.txt". Static hosts can't rewrite, so we add the flat copy.
-import { cpSync, existsSync, readdirSync, statSync, copyFileSync } from "node:fs";
+import { existsSync, readdirSync, statSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
 
 if (!existsSync("out")) throw new Error("run next build first");
@@ -22,5 +20,5 @@ function flatten(dir) {
   }
 }
 flatten("out");
-cpSync("../web", "out/classic", { recursive: true });
-console.log("postbuild: flattened segment payloads, copied ../web -> out/classic");
+// /classic/ only holds the redirect page (public/classic/index.html) for old bookmarks; the classic app is gone.
+console.log("postbuild: flattened segment payloads");

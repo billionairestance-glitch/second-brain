@@ -29,6 +29,12 @@ type Ctx = {
   /** note ids cited by the last answer (flash on the map) */
   cited: string[];
   setCited: (ids: string[]) => void;
+  /** bumps whenever the user changes data (capture, edits): pages with their own queries reload on it */
+  version: number;
+  /** refetch the snapshot and bump `version` */
+  dataChanged: () => void;
+  captureOpen: boolean;
+  setCaptureOpen: (open: boolean) => void;
 };
 
 const BrainCtx = createContext<Ctx | null>(null);
@@ -54,6 +60,8 @@ export function BrainProvider({ children }: { children: ReactNode }) {
   const [noteId, openNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [cited, setCited] = useState<string[]>([]);
+  const [version, setVersion] = useState(0);
+  const [captureOpen, setCaptureOpen] = useState(false);
   const refetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refetch = useCallback(async () => {
@@ -71,6 +79,11 @@ export function BrainProvider({ children }: { children: ReactNode }) {
   const softRefetch = useCallback(() => {
     if (refetchTimer.current) clearTimeout(refetchTimer.current);
     refetchTimer.current = setTimeout(() => void refetch(), 600);
+  }, [refetch]);
+
+  const dataChanged = useCallback(() => {
+    setVersion((v) => v + 1);
+    void refetch();
   }, [refetch]);
 
   const dismissToast = useCallback((id: string) => setToasts((t) => t.filter((x) => x.id !== id)), []);
@@ -123,6 +136,7 @@ export function BrainProvider({ children }: { children: ReactNode }) {
   const value: Ctx = {
     snap, loading, error, refetch, events, freshIds, pulseKey, burstKey, realtime,
     toasts, pushToast, dismissToast, noteId, openNote, busy, setBusy, cited, setCited,
+    version, dataChanged, captureOpen, setCaptureOpen,
   };
   return <BrainCtx.Provider value={value}>{children}</BrainCtx.Provider>;
 }

@@ -9,11 +9,6 @@ export const TZ = "Europe/Belgrade";
 export function localDay(d = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
-export function addDays(day: string, n: number) {
-  const d = new Date(day + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
 export function fmtTime(iso: string) {
   return new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }
@@ -39,10 +34,6 @@ export function countsOf(s: Snapshot): Counts {
     topicTags: s.topicTagCount,
     notesWithTopic: s.notes.filter((n) => (s.noteTopics[n.id]?.length ?? 0) > 0).length,
   };
-}
-export function useCounts(): Counts | null {
-  const { snap } = useBrain();
-  return useMemo(() => (snap ? countsOf(snap) : null), [snap]);
 }
 
 // ---------- subsystems ----------
@@ -155,26 +146,12 @@ export function useMyActions() {
   return { items, others: base.others, open: items.filter((i) => !i.done).length, toggle };
 }
 
-// ---------- density / timeline / next call ----------
+// ---------- density / next call ----------
 export type Density = { noteId: string; title: string; date: string; count: number };
 export function densityOf(s: Snapshot): Density[] {
   const per: Record<string, number> = {};
   for (const c of s.chunks) per[c.note_id] = (per[c.note_id] ?? 0) + 1;
   return s.notes.map((n) => ({ noteId: n.id, title: n.title, date: n.note_date, count: per[n.id] ?? 0 })).sort((a, b) => b.count - a.count);
-}
-export function useChunkDensity(): Density[] {
-  const { snap } = useBrain();
-  return useMemo(() => (snap ? densityOf(snap) : []), [snap]);
-}
-
-export function useTimeline(days = 30) {
-  const { snap } = useBrain();
-  return useMemo(() => {
-    const end = localDay();
-    const start = addDays(end, -(days - 1));
-    const notes = (snap?.notes ?? []).filter((n) => n.note_date >= start && n.note_date <= end);
-    return { start, end, notes };
-  }, [snap, days]);
 }
 
 export function useNextCall() {
