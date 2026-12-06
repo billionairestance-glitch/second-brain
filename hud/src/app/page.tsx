@@ -4,8 +4,9 @@ import { useBrain } from "@/lib/brain/BrainProvider";
 import { HoloCore } from "@/components/core/HoloCore";
 import { RecentlyAdded } from "@/components/home/RecentlyAdded";
 import { NextCallCard, TodaysTasks } from "@/components/home/HomeTop";
+import { ProjectGantt } from "@/components/home/ProjectGantt";
 
-/** Home, top to bottom: the relation map (Holo Core), next call + today's tasks, recently added. */
+/** Home, top to bottom: the relation map (Holo Core), next call + today's tasks, project timeline (Gantt), recently added. */
 export default function Home() {
   const { error, refetch } = useBrain();
   return (
@@ -24,7 +25,8 @@ export default function Home() {
         </div>
       </main>
       <div className="full">
-        <RecentlyAdded index={2} />
+        <ProjectGantt index={2} />
+        <RecentlyAdded index={3} />
       </div>
     </>
   );
