@@ -7,11 +7,11 @@ import { useSize } from "../hud/useSize";
 import { ReactorRings } from "../hud/fx/ReactorRings";
 import { ParticleCore } from "../hud/fx/ParticleCore";
 import { GLYPH, Hex, HoloTip, Reticle, Shockwave } from "./HexNode";
-import { Rail, type Selection } from "./Rail";
 import { Command, Greeting } from "../deck/Center";
 import { LiveFlow, LivePath, OffsetsCtx, springHome, useOffset, useOffsets } from "./live";
 
 type P = { x: number; y: number };
+type Selection = { type: "core" } | { type: "sector"; key: string } | { type: "node"; node: GNode } | { type: "linked"; linked: Linked };
 type Placed = { id: string; x: number; y: number; size: number; color: string; label: string; sub?: string; glyph: string; hub?: boolean; node?: GNode; linked?: Linked; ghost?: boolean; sectorIdx?: number; order: number };
 
 const spring = { type: "spring" as const, stiffness: 400, damping: 22 };
@@ -111,7 +111,7 @@ function useDragGuard() {
   return api;
 }
 
-/** The home page: the Holo Core map, node analysis on the right, ask bar below. */
+/** The home page map: the Holo Core relation map with the ask bar below it. */
 export function HoloCore() {
   const offsets = useOffsets();
   return <OffsetsCtx.Provider value={offsets}><Home /></OffsetsCtx.Provider>;
@@ -146,7 +146,7 @@ function CoreEl({ c, d, chunks, embeddedPct, selected, onSelect, onHover, onDrag
 
 function Home() {
   const g = useBrainGraph();
-  const { snap, cited, burstKey } = useBrain();
+  const { snap, cited, burstKey, openNote } = useBrain();
   const reduce = useReducedMotion();
   const [ref, { w, h }] = useSize<HTMLDivElement>();
   const [view, setView] = useState<"radial" | "focus">("radial");
@@ -239,7 +239,7 @@ function Home() {
       return;
     }
     setShock((x) => ({ x: p.x, y: p.y, color: p.color, k: x.k + 1 }));
-    if (p.node) setSel({ type: "node", node: p.node });
+    if (p.node) { setSel({ type: "node", node: p.node }); if (p.node.noteId) openNote(p.node.noteId); }
     else if (p.linked) setSel({ type: "linked", linked: p.linked });
   }
 
@@ -351,7 +351,7 @@ function Home() {
                     ))}
                     {focus.linked.map((p) => <NodeEl key={p.id} {...nodeProps(p)} />)}
                     {focus.items.map((p, k) => <NodeEl key={p.id} {...nodeProps(p)} from={{ x: focus.hub.x, y: focus.hub.y, delay: 0.1 + k * 0.06 }} />)}
-                    {focus.more > 0 && <span className="micro" style={{ position: "absolute", right: 16, top: focus.items[0] ? focus.items[0].y - 8 : 0 }}>+{focus.more} MORE IN DIRECTORY</span>}
+                    {focus.more > 0 && <span className="micro" style={{ position: "absolute", right: 16, top: focus.items[0] ? focus.items[0].y - 8 : 0 }}>+{focus.more} MORE</span>}
                     {focus.items.length === 0 && <p className="empty" style={{ position: "absolute", left: 0, right: 0, top: h * 0.4, textAlign: "center" }}>NO NODES IN THIS SECTOR YET</p>}
                   </motion.div>
                 </AnimatePresence>
@@ -381,7 +381,6 @@ function Home() {
       {g && <MobileMap g={g} />}
       <div className="home-ask"><Command greeting={false} /></div>
       </section>
-      {g ? <Rail g={g} view={view} idx={idx} sel={sel} setSel={setSel} enterFocus={(i) => enterFocus(i, radial?.hubs[i])} /> : <aside className="rail" />}
     </div>
   );
 }

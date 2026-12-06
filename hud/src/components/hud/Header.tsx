@@ -33,7 +33,11 @@ export function Header() {
   const path = usePathname();
   const subs = useSubsystems();
   const now = useClock();
-  const degraded = subs.filter((s) => s.status === "warn" || s.status === "error").length;
+  const bad = subs.filter((s) => s.status === "warn" || s.status === "error");
+  const degraded = bad.length;
+  // when every failing subsystem is only missing Anthropic credits, say that instead of a bare count
+  const label = !degraded ? "ALL SYSTEMS ONLINE" : bad.every((s) => s.noCredits) ? "AI PAUSED · NO CREDITS" : `${degraded} DEGRADED`;
+  const tip = bad.map((s) => `${s.name}: ${s.noCredits ? "Anthropic API credits needed" : s.note ?? s.status}`).join("\n");
   const date = now
     ? new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(now).toUpperCase()
     : "";
@@ -55,9 +59,9 @@ export function Header() {
       </div>
       <div className="hud-status">
         <div className="mono dim" style={{ fontSize: 12 }} suppressHydrationWarning>{date} · BELGRADE</div>
-        <div className="sys" style={{ color: subs.length === 0 ? "var(--dim)" : degraded ? "var(--warn)" : "var(--ok)" }}>
+        <div className="sys" title={tip || undefined} style={{ color: subs.length === 0 ? "var(--dim)" : degraded ? "var(--warn)" : "var(--ok)" }}>
           <StatusDot level={subs.length === 0 ? "offline" : degraded ? "warn" : "ok"} blink />
-          {subs.length === 0 ? "LINKING…" : degraded ? `${degraded} DEGRADED` : "ALL SYSTEMS ONLINE"}
+          {subs.length === 0 ? "LINKING…" : label}
         </div>
         <button className="link" onClick={() => void sb().auth.signOut()}>SIGN OUT</button>
       </div>
