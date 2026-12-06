@@ -5,7 +5,7 @@ import { HoloCore } from "@/components/core/HoloCore";
 import { RecentlyAdded } from "@/components/home/RecentlyAdded";
 import { NextCallCard, TodaysTasks } from "@/components/home/HomeTop";
 
-/** Home, top to bottom: next call, today's tasks, the knowledge graph (Holo Core), recently added. */
+/** Home, top to bottom: the relation map (Holo Core), next call + today's tasks, recently added. */
 export default function Home() {
   const { error, refetch } = useBrain();
   return (
@@ -17,11 +17,11 @@ export default function Home() {
         </div>
       )}
       <main>
+        <HoloCore />
         <div className="home-top">
           <NextCallCard />
           <TodaysTasks />
         </div>
-        <HoloCore />
       </main>
       <div className="full">
         <RecentlyAdded index={2} />

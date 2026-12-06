@@ -38,7 +38,7 @@ export function countsOf(s: Snapshot): Counts {
 
 // ---------- subsystems ----------
 export type SubStatus = "ok" | "warn" | "error" | "offline";
-export type Subsystem = { key: string; name: string; status: SubStatus; last: LogRow | null; note: string | null };
+export type Subsystem = { key: string; name: string; status: SubStatus; last: LogRow | null; note: string | null; noCredits: boolean };
 const FAMILIES: { key: string; name: string; match: (e: string) => boolean }[] = [
   { key: "ingest", name: "INGEST", match: (e) => ["ingested", "updated", "secret_redacted", "ingest_failed", "chunking_failed"].includes(e) },
   { key: "autotag", name: "AUTO-TAG", match: (e) => e.startsWith("autotag_") },
@@ -57,7 +57,9 @@ export function subsystemsOf(s: Snapshot): Subsystem[] {
   return FAMILIES.map((f) => {
     const last = s.logs.find((l) => f.match(l.event)) ?? null; // logs are newest first
     const status: SubStatus = !last ? "offline" : last.level === "error" ? "error" : last.level === "warn" ? "warn" : "ok";
-    return { key: f.key, name: f.name, status, last, note: detailNote(last) };
+    // Claude calls fail with "credit balance is too low" / reason no_credits when the Anthropic account is empty
+    const noCredits = status !== "ok" && /no_credits|credit balance/i.test(JSON.stringify(last?.details ?? {}));
+    return { key: f.key, name: f.name, status, last, note: detailNote(last), noCredits };
   });
 }
 export function useSubsystems(): Subsystem[] {
