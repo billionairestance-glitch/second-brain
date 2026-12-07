@@ -226,7 +226,7 @@ function Home() {
               <motion.div key="radial" className="map-layer" initial={phase === "returning" ? { ...zoomed, opacity: 0.3 } : { opacity: 0 }}
                 animate={phase === "zoom-in" ? { ...zoomed, opacity: 0.2 } : { ...identity, opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }}
                 transition={{ duration: 0.45, ease: phase === "zoom-in" ? "easeIn" : "easeOut" }} onAnimationComplete={() => phase === "returning" && setPhase("idle")}>
-                <CoreMap g={g} reduce={reduce} flashIds={flashIds}
+                <CoreMap g={g} reduce={false} flashIds={flashIds}
                   onHub={(i, at) => enterFocus(i, { x: (at.x / MAP_W) * w, y: (at.y / MAP_H) * h })}
                   onItem={(n) => { setSel({ type: "node", node: n }); if (n.noteId) openNote(n.noteId); }} />
               </motion.div>
@@ -307,11 +307,10 @@ function FollowNode({ id, children }: { id: string; children: ReactNode }) {
 /** < 760px: the core on top + a list of sectors. */
 function MobileMap({ g }: { g: BrainGraph }) {
   const { openNote } = useBrain();
-  const reduce = !!useReducedMotion();
   return (
     <div className="mobile-map">
       <svg className="orb" viewBox="-30 -30 60 60" aria-label={`Holo Core: ${g.chunks} memory chunks, ${Math.round(g.embeddedPct)}% embedded`} role="img">
-        <g transform="scale(1.45)"><CoreArt still={reduce} gid="core-glow-m" /></g>
+        <g transform="scale(1.45)"><CoreArt still={false} gid="core-glow-m" /></g>
       </svg>
       {g.sectors.map((s) => (
         <details key={s.key} className="hud-panel" style={{ width: "100%", "--c": s.color } as CSSProperties}>

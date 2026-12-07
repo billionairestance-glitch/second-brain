@@ -360,6 +360,9 @@ button { font: inherit; color: inherit; }
 .ani-in { animation: in 0.4s ease-out both; }
 
 /* reduced motion: loops stop (one short run), layout stays the same */
+/* Reduced motion stops loops everywhere except the core map and ring orbs, which the owner chose to keep moving. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  :not(:is(.map, .mobile-map, .orb, .brand-ring, .vwave), :is(.map, .mobile-map, .orb, .brand-ring, .vwave) *),
+  :not(:is(.map, .mobile-map, .orb, .brand-ring, .vwave) *)::before,
+  :not(:is(.map, .mobile-map, .orb, .brand-ring, .vwave) *)::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
