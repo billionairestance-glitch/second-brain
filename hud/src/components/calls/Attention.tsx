@@ -94,10 +94,10 @@ function Row({ n, clients, reloadClients, settle }: { n: AttentionRow; clients: 
         </AnimatePresence>
       </span>
       <span className="actions">
-        {has("call_without_client") && <button className={`hud-btn${open === "client" ? " on" : ""}`} onClick={() => setOpen(open === "client" ? null : "client")} disabled={busy}>ASSIGN CLIENT</button>}
-        {TAG_REASONS.some(has) && <button className={`hud-btn${open === "tags" ? " on" : ""}`} onClick={() => setOpen(open === "tags" ? null : "tags")} disabled={busy}>ADD TAGS</button>}
-        {has("no_summary") && <button className={`hud-btn${open === "summary" ? " on" : ""}`} onClick={() => setOpen(open === "summary" ? null : "summary")} disabled={busy}>ADD SUMMARY</button>}
-        <button className="hud-btn" onClick={() => void dismiss()} disabled={busy} title="Hide these reasons until the note's content changes">DISMISS</button>
+        {has("call_without_client") && <button className={`hud-btn${open === "client" ? " on" : ""}`} onClick={() => setOpen(open === "client" ? null : "client")} disabled={busy}>Assign client</button>}
+        {TAG_REASONS.some(has) && <button className={`hud-btn${open === "tags" ? " on" : ""}`} onClick={() => setOpen(open === "tags" ? null : "tags")} disabled={busy}>Add tags</button>}
+        {has("no_summary") && <button className={`hud-btn${open === "summary" ? " on" : ""}`} onClick={() => setOpen(open === "summary" ? null : "summary")} disabled={busy}>Add summary</button>}
+        <button className="hud-btn" onClick={() => void dismiss()} disabled={busy} title="Hide these reasons until the note's content changes">Dismiss</button>
       </span>
       {INDEX_REASONS.some(has) && <span className="muted small">Indexing runs automatically every few minutes; this clears by itself.</span>}
       {has("very_short") && <span className="muted small">Under 200 characters, so search has little to match. Capture a fuller note, or dismiss.</span>}
@@ -133,7 +133,7 @@ function ClientPicker({ clients, busy, onPick }: { clients: Client[]; busy: bool
         <option value="__new">+ New client…</option>
       </select>
       {v === "__new" && <input aria-label="New client name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Client name" maxLength={200} autoFocus />}
-      <button className="hud-btn on" disabled={busy || !v || (v === "__new" && !name.trim())}>{busy ? "SAVING…" : "SAVE"}</button>
+      <button className="hud-btn pri" disabled={busy || !v || (v === "__new" && !name.trim())}>{busy ? "Saving…" : "Save"}</button>
     </form>
   );
 }
@@ -143,7 +143,7 @@ function TagInput({ busy, onSave }: { busy: boolean; onSave: (names: string[]) =
   return (
     <form className="frow inline-fix" onSubmit={(e) => { e.preventDefault(); onSave(v.split(",")); }}>
       <input className="grow" aria-label="Tags, comma separated" value={v} onChange={(e) => setV(e.target.value)} placeholder="pricing, onboarding, …" autoFocus />
-      <button className="hud-btn on" disabled={busy || !v.trim()}>{busy ? "SAVING…" : "ADD"}</button>
+      <button className="hud-btn pri" disabled={busy || !v.trim()}>{busy ? "Saving…" : "Add"}</button>
     </form>
   );
 }
@@ -153,7 +153,7 @@ function SummaryInput({ busy, onSave }: { busy: boolean; onSave: (text: string) 
   return (
     <form className="stack inline-fix" onSubmit={(e) => { e.preventDefault(); onSave(v.trim()); }}>
       <textarea aria-label="Summary" rows={3} value={v} onChange={(e) => setV(e.target.value)} placeholder="One or two sentences" autoFocus />
-      <div><button className="hud-btn on" disabled={busy || !v.trim()}>{busy ? "SAVING…" : "SAVE SUMMARY"}</button></div>
+      <div><button className="hud-btn pri" disabled={busy || !v.trim()}>{busy ? "Saving…" : "Save summary"}</button></div>
     </form>
   );
 }

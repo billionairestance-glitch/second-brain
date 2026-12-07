@@ -62,7 +62,7 @@ export function TaskEditor({ task, defaults, clients, projects, onDone }: {
       </div>
       <label className="field"><span className="micro">Description</span><textarea rows={5} value={v.desc} onChange={(e) => setV({ ...v, desc: e.target.value })} /></label>
       {task?.source === "call" && <p className="muted small">From a call&apos;s action items. Marking it done also ticks the item in the call.</p>}
-      <div className="frow"><button className="hud-btn on" disabled={busy}>{task ? "SAVE" : "CREATE TASK"}</button>{msg && <span className="c-err">{msg}</span>}</div>
+      <div className="frow"><button className="hud-btn pri" disabled={busy}>{task ? "Save" : "Create task"}</button>{msg && <span className="c-err">{msg}</span>}</div>
     </form>
   );
 }
@@ -102,7 +102,7 @@ export function ProjectForm({ project, clientId, clients, onDone }: { project: P
         <label className="field"><span className="micro">End</span><input type="date" value={v.end} onChange={(e) => setV({ ...v, end: e.target.value })} /></label>
       </div>
       <label className="field"><span className="micro">Description</span><textarea rows={4} value={v.desc} onChange={(e) => setV({ ...v, desc: e.target.value })} /></label>
-      <div className="frow"><button className="hud-btn on" disabled={busy}>SAVE</button>{msg && <span className="c-err">{msg}</span>}</div>
+      <div className="frow"><button className="hud-btn pri" disabled={busy}>Save</button>{msg && <span className="c-err">{msg}</span>}</div>
     </form>
   );
 }

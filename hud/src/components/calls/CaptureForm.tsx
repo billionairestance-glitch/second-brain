@@ -53,7 +53,7 @@ export function CaptureForm({ clients, draft, setDraft, onSaved }: {
         <textarea rows={10} required value={draft.content} onChange={set("content")} placeholder="Type or paste your notes or transcript. Secrets (API keys, passwords) are redacted automatically before anything is stored." />
       </label>
       <div className="frow">
-        <button className="hud-btn on" disabled={busy}>{busy ? "SAVING…" : "SAVE NOTE"}</button>
+        <button className="hud-btn pri" disabled={busy}>{busy ? "Saving…" : "Save note"}</button>
         {err && <span className="c-err" role="alert">{err}</span>}
       </div>
     </form>

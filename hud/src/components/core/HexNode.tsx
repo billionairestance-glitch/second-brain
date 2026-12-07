@@ -1,5 +1,5 @@
 "use client";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import type { CSSProperties } from "react";
 import type { GNode } from "@/lib/brain/graph";
 import { HudPanel } from "../hud/HudPanel";
@@ -60,17 +60,5 @@ export function HoloTip({ node, x, y, flip, color }: { node: Pick<GNode, "label"
         <div className="mono" style={{ fontSize: 11, color, letterSpacing: ".12em", marginTop: 4, minHeight: 14 }}>{meta}</div>
       </HudPanel>
     </div>
-  );
-}
-
-export function Shockwave({ x, y, color, k }: { x: number; y: number; color: string; k: number }) {
-  const reduce = useReducedMotion();
-  return (
-    <AnimatePresence>
-      {k > 0 && (
-        <motion.div key={k} className="shock" style={{ left: x, top: y, "--c": color } as CSSProperties}
-          initial={{ scale: reduce ? 1 : 0, opacity: 0.8 }} animate={{ scale: reduce ? 1 : 6, opacity: 0 }} transition={{ duration: 0.6, ease: "easeOut" }} />
-      )}
-    </AnimatePresence>
   );
 }

@@ -58,7 +58,7 @@ export function ScheduleForm({ call, clients, onDone }: { call: Scheduled | null
       <label className="field"><span className="micro">Meeting link</span><input type="url" value={v.url} onChange={set("url")} placeholder="https://…" /></label>
       <label className="field"><span className="micro">Agenda</span><textarea rows={4} value={v.agenda} onChange={set("agenda")} /></label>
       <p className="muted small">When the recording arrives (same client, within ±3 hours) this call is marked done and linked automatically.</p>
-      <div className="frow"><button className="hud-btn on" disabled={busy}>{busy ? "SAVING…" : "SAVE"}</button>{msg && <span className="c-err">{msg}</span>}</div>
+      <div className="frow"><button className="hud-btn pri" disabled={busy}>{busy ? "Saving…" : "Save"}</button>{msg && <span className="c-err">{msg}</span>}</div>
     </form>
   );
 }

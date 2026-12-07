@@ -1,7 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { sb } from "@/lib/supabase";
-import { HudPanel } from "@/components/hud/HudPanel";
+import { Orb } from "@/components/ui/ui";
 
 /** Same sign-in as the classic app: Supabase email + password. */
 export default function LoginPage() {
@@ -21,22 +21,23 @@ export default function LoginPage() {
 
   return (
     <main className="login">
-      <HudPanel title="BILLY OS // AUTH" readout="SECURE LINK">
-        <form onSubmit={submit} autoComplete="on">
-          <h1 className="h-display" style={{ fontSize: 24, fontWeight: 900 }}>SECOND BRAIN</h1>
-          <p className="muted" style={{ margin: 0 }}>Sign in with your Supabase account.</p>
-          <label className="field">
-            <span className="micro">EMAIL</span>
-            <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          </label>
-          <label className="field">
-            <span className="micro">PASSWORD</span>
-            <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          </label>
-          <button className="hud-btn on" disabled={busy}>{busy ? "LINKING…" : "SIGN IN"}</button>
-          <p className="c-err" role="alert" style={{ minHeight: 20, margin: 0 }}>{err}</p>
-        </form>
-      </HudPanel>
+      <form onSubmit={submit} autoComplete="on" className="hud-panel">
+        <Orb busy={busy} size={200} />
+        <div style={{ textAlign: "center" }}>
+          <h1 className="page-title" style={{ margin: 0 }}>Second Brain</h1>
+          <p className="muted" style={{ margin: "4px 0 0" }}>Sign in with your Supabase account.</p>
+        </div>
+        <label className="field">
+          <span className="micro">Email</span>
+          <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label className="field">
+          <span className="micro">Password</span>
+          <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        <button className="hud-btn pri" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <p className="c-err" role="alert" style={{ minHeight: 20, margin: 0 }}>{err}</p>
+      </form>
     </main>
   );
 }

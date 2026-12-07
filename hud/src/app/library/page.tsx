@@ -1,8 +1,6 @@
 "use client";
 import { useState, type FormEvent } from "react";
-import { Header } from "@/components/hud/Header";
-import { HudPanel } from "@/components/hud/HudPanel";
-import { Badge, Drawer, ErrorLine, Loading, PageHead } from "@/components/ui/ui";
+import { Badge, Drawer, ErrorLine, Loading, PageHead, Seg } from "@/components/ui/ui";
 import { useBrain } from "@/lib/brain/BrainProvider";
 import { invoke, sb } from "@/lib/supabase";
 import { must, useLoad } from "@/lib/app/useLoad";
@@ -35,56 +33,52 @@ export default function LibraryPage() {
   const lib = useLibrary();
   const { openNote, pushToast, dataChanged } = useBrain();
   const [edit, setEdit] = useState<{ kind: Kind; item: Fw | Of | null } | null>(null);
+  const [show, setShow] = useState<"all" | Kind>("all");
   const offerName = (id: string) => lib.data?.offers.find((o) => o.id === id)?.name;
 
   return (
     <>
-      <Header />
       <main className="page">
-        <PageHead kicker="KNOWLEDGE" title="Library">
-          <button className="hud-btn" onClick={() => setEdit({ kind: "offer", item: null })}>+ ADD OFFER</button>
-          <button className="hud-btn on" onClick={() => setEdit({ kind: "framework", item: null })}>+ ADD FRAMEWORK</button>
+        <PageHead kicker="Knowledge" title="Library">
+          <button className="hud-btn" onClick={() => setEdit({ kind: "offer", item: null })}>+ Add offer</button>
+          <button className="hud-btn pri" onClick={() => setEdit({ kind: "framework", item: null })}>+ Add framework</button>
         </PageHead>
         <ErrorLine>{lib.error}</ErrorLine>
         {lib.loading && <Loading />}
         {lib.data && (
-          <div className="two-col">
-            <HudPanel title="FRAMEWORKS" readout={`${lib.data.frameworks.length}`}>
-              {lib.data.frameworks.length === 0 && <p className="empty">No frameworks yet. Use “+ Add framework”.</p>}
-              <div className="list">
-                {lib.data.frameworks.map((f) => {
-                  const u = lib.data!.usage.get(f.id);
-                  return (
-                    <div key={f.id} className="row-item">
-                      <button className="title" onClick={() => f.note_id && openNote(f.note_id)}>{f.name}</button>
-                      <span className="meta"><span>used {u?.usage_count ?? 0}×</span>{u?.last_used && <span>last {fmtDate(u.last_used)}</span>}
-                        {f.framework_offers.map((x) => <Badge key={x.offer_id}>{offerName(x.offer_id)}</Badge>)}</span>
-                      {f.description && <span className="excerpt clamp">{f.description}</span>}
-                      <AiSummary text={f.ai_summary} />
-                      <span className="actions"><button className="hud-btn" onClick={() => setEdit({ kind: "framework", item: f })}>EDIT</button></span>
-                    </div>
-                  );
-                })}
-              </div>
-            </HudPanel>
-            <HudPanel title="OFFERS" readout={`${lib.data.offers.length}`}>
-              {lib.data.offers.length === 0 && <p className="empty">No offers yet. Use “+ Add offer”.</p>}
-              <div className="list">
-                {lib.data.offers.map((o) => (
-                  <div key={o.id} className="row-item">
-                    <button className="title" onClick={() => o.note_id && openNote(o.note_id)}>{o.name}</button>
-                    <span className="meta">{o.price_range && <Badge kind="neutral">{o.price_range}</Badge>}</span>
-                    {o.description && <span className="excerpt clamp">{o.description}</span>}
-                    <AiSummary text={o.ai_summary} />
-                    <span className="actions"><button className="hud-btn" onClick={() => setEdit({ kind: "offer", item: o })}>EDIT</button></span>
-                  </div>
-                ))}
-              </div>
-            </HudPanel>
-          </div>
+          <>
+            <Seg<"all" | Kind> label="Show" value={show} onChange={setShow}
+              options={[["all", `All ${lib.data.frameworks.length + lib.data.offers.length}`], ["framework", `Frameworks ${lib.data.frameworks.length}`], ["offer", `Offers ${lib.data.offers.length}`]]} />
+            {show !== "offer" && lib.data.frameworks.length === 0 && <p className="empty">No frameworks yet. Use “+ Add framework”.</p>}
+            {show !== "framework" && lib.data.offers.length === 0 && <p className="empty">No offers yet. Use “+ Add offer”.</p>}
+            <div className="lib-grid">
+              {show !== "offer" && lib.data.frameworks.map((f, i) => {
+                const u = lib.data!.usage.get(f.id);
+                return (
+                  <article key={f.id} className="lib-card" style={{ animationDelay: `${Math.min(i, 10) * 50}ms` }}>
+                    <span className="meta"><Badge>Framework</Badge><span>used {u?.usage_count ?? 0}×</span>{u?.last_used && <span>last {fmtDate(u.last_used)}</span>}</span>
+                    <button className="title" onClick={() => f.note_id && openNote(f.note_id)}>{f.name}</button>
+                    {f.framework_offers.length > 0 && <span className="meta">{f.framework_offers.map((x) => <Badge key={x.offer_id} kind="neutral">{offerName(x.offer_id)}</Badge>)}</span>}
+                    {f.description && <span className="excerpt clamp">{f.description}</span>}
+                    <AiSummary text={f.ai_summary} />
+                    <span className="actions"><button className="hud-btn" onClick={() => setEdit({ kind: "framework", item: f })}>Edit</button></span>
+                  </article>
+                );
+              })}
+              {show !== "framework" && lib.data.offers.map((o, i) => (
+                <article key={o.id} className="lib-card" style={{ animationDelay: `${Math.min(i, 10) * 50}ms` }}>
+                  <span className="meta"><Badge kind="ok">Offer</Badge>{o.price_range && <Badge kind="neutral">{o.price_range}</Badge>}</span>
+                  <button className="title" onClick={() => o.note_id && openNote(o.note_id)}>{o.name}</button>
+                  {o.description && <span className="excerpt clamp">{o.description}</span>}
+                  <AiSummary text={o.ai_summary} />
+                  <span className="actions"><button className="hud-btn" onClick={() => setEdit({ kind: "offer", item: o })}>Edit</button></span>
+                </article>
+              ))}
+            </div>
+          </>
         )}
       </main>
-      <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit ? `${edit.item ? "EDIT" : "ADD"} ${edit.kind.toUpperCase()}` : ""}>
+      <Drawer open={!!edit} onClose={() => setEdit(null)} title={edit ? `${edit.item ? "Edit" : "Add"} ${edit.kind}` : ""}>
         {edit && lib.data && (
           <LibraryForm kind={edit.kind} item={edit.item} offers={lib.data.offers}
             onDone={(m) => { setEdit(null); pushToast({ level: "info", title: m }); dataChanged(); }} />
@@ -170,7 +164,7 @@ function LibraryForm({ kind, item, offers, onDone }: { kind: Kind; item: Fw | Of
         </>
       )}
       <p className="muted small">Saved through ingest: secrets are redacted and the item becomes searchable.</p>
-      <div className="frow"><button className="hud-btn on" disabled={busy}>SAVE</button>{msg && <span className={busy ? "muted" : "c-err"}>{msg}</span>}</div>
+      <div className="frow"><button className="hud-btn pri" disabled={busy}>Save</button>{msg && <span className={busy ? "muted" : "c-err"}>{msg}</span>}</div>
     </form>
   );
 }

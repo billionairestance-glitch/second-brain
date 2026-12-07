@@ -1,6 +1,5 @@
 "use client";
 import { useState, type DragEvent } from "react";
-import { Header } from "@/components/hud/Header";
 import { HudPanel } from "@/components/hud/HudPanel";
 import { Badge, Drawer, ErrorLine, ExtLink, Loading, PageHead, Seg } from "@/components/ui/ui";
 import { ProjectForm, TaskEditor } from "@/components/tasks/forms";
@@ -48,9 +47,8 @@ export default function TasksPage() {
   const ctx = { clients: clients.data ?? [], projects: projects.data ?? [] };
   return (
     <>
-      <Header />
       <main className="page">
-        <PageHead kicker="WORK" title="Tasks & projects">
+        <PageHead kicker="Work" title="Tasks & projects">
           <button className="hud-btn" onClick={() => setDrawer({ kind: "project", project: null, clientId: f.client || null })}>+ NEW PROJECT</button>
           <button className="hud-btn on" onClick={() => setDrawer({ kind: "task", task: null, defaults: { client_id: f.client || null, project_id: f.project || null } })}>+ NEW TASK</button>
         </PageHead>
@@ -110,13 +108,13 @@ export default function TasksPage() {
         )}
       </main>
 
-      <Drawer open={drawer?.kind === "task"} onClose={() => setDrawer(null)} title={drawer?.kind === "task" && drawer.task ? "EDIT TASK" : "NEW TASK"}>
+      <Drawer open={drawer?.kind === "task"} onClose={() => setDrawer(null)} title={drawer?.kind === "task" && drawer.task ? "Edit task" : "New task"}>
         {drawer?.kind === "task" && <TaskEditor task={drawer.task} defaults={drawer.defaults} {...ctx} onDone={done} />}
       </Drawer>
-      <Drawer open={drawer?.kind === "project"} onClose={() => setDrawer(null)} title={drawer?.kind === "project" && drawer.project ? "EDIT PROJECT" : "NEW PROJECT"}>
+      <Drawer open={drawer?.kind === "project"} onClose={() => setDrawer(null)} title={drawer?.kind === "project" && drawer.project ? "Edit project" : "New project"}>
         {drawer?.kind === "project" && <ProjectForm project={drawer.project} clientId={drawer.clientId} clients={ctx.clients} onDone={done} />}
       </Drawer>
-      <Drawer open={drawer?.kind === "panel"} onClose={() => setDrawer(null)} title="PROJECT" wide>
+      <Drawer open={drawer?.kind === "panel"} onClose={() => setDrawer(null)} title="Project" wide>
         {drawer?.kind === "panel" && <ProjectPanel id={drawer.id} tasks={all} ctx={ctx} setDrawer={setDrawer} move={move} />}
       </Drawer>
     </>
@@ -239,7 +237,7 @@ function ProjectPanel({ id, tasks, ctx, setDrawer, move }: { id: string; tasks: 
       </div>
       {p.description && <p className="muted">{p.description}</p>}
       <div className="frow">
-        <button className="hud-btn" onClick={() => setDrawer({ kind: "project", project: p, clientId: p.client_id })}>EDIT PROJECT</button>
+        <button className="hud-btn" onClick={() => setDrawer({ kind: "project", project: p, clientId: p.client_id })}>Edit project</button>
         <button className="hud-btn on" onClick={() => setDrawer({ kind: "task", task: null, defaults: { project_id: p.id, client_id: p.client_id } })}>+ ADD TASK</button>
       </div>
       <div className="meta">{d} of {pt.length} task(s) done</div>
@@ -262,7 +260,7 @@ function ProjectPanel({ id, tasks, ctx, setDrawer, move }: { id: string; tasks: 
         <label className="field grow"><span className="micro">Link existing task</span>
           <select value={link} onChange={(e) => setLink(e.target.value)}><option value="">Choose a task…</option>{unlinked.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</select>
         </label>
-        <button className="hud-btn" onClick={() => void linkTask()}>LINK</button>
+        <button className="hud-btn" onClick={() => void linkTask()}>Link</button>
       </div>
     </div>
   );

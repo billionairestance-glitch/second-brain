@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { HudPanel } from "../hud/HudPanel";
 import { safeUrl } from "@/lib/app/fmt";
 
@@ -70,6 +70,35 @@ export function PageHead({ kicker, title, children }: { kicker: string; title: s
         <h2 className="h-display page-title">{title}</h2>
       </div>
       {children && <div className="page-actions">{children}</div>}
+    </div>
+  );
+}
+
+/** Ring orb (sign-in, Ask): four dashed rings at their own speeds around a glowing core. `busy` spins them faster. */
+export function Orb({ busy, size = 200, label }: { busy?: boolean; size?: number; label?: string }) {
+  const rings: { r: number; d: string; dash: string; w: number; rev?: boolean; o: number }[] = [
+    { r: 92, d: "40s", dash: "2 6", w: 1, o: 0.5 },
+    { r: 78, d: "14s", dash: "60 14 6 14", w: 2, rev: true, o: 0.9 },
+    { r: 62, d: "22s", dash: "4 10", w: 1.5, o: 0.7 },
+    { r: 46, d: "10s", dash: "30 10", w: 2.5, rev: true, o: 1 },
+  ];
+  return (
+    <div className={`orb${busy ? " busy" : ""}`} style={{ width: size }} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      <svg viewBox="0 0 200 200">
+        <defs>
+          <radialGradient id="orb-core">
+            <stop offset="0" stopColor="#D6EEFF" />
+            <stop offset=".45" stopColor="#2EB8FF" />
+            <stop offset="1" stopColor="#2EB8FF" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        {rings.map((g) => (
+          <circle key={g.r} className={`ring${g.rev ? " rev" : ""}`} style={{ "--d": g.d } as CSSProperties} cx="100" cy="100" r={g.r}
+            fill="none" stroke="#3FC8FF" strokeOpacity={g.o} strokeWidth={g.w} strokeDasharray={g.dash} />
+        ))}
+        <circle cx="100" cy="100" r="34" fill="url(#orb-core)" opacity=".85" />
+        <circle cx="100" cy="100" r="12" fill="#D6EEFF" style={{ filter: "drop-shadow(0 0 10px #2EB8FF)" }} />
+      </svg>
     </div>
   );
 }
