@@ -12,7 +12,7 @@ type Row = { id: string; name: string; status: string; start_date: string | null
 
 const DAY = 86_400_000;
 const dayNum = (d: string) => Math.round(Date.parse(`${d}T00:00:00Z`) / DAY);
-const STATUS_COLOR: Record<string, string> = { active: "var(--cyan)", paused: "var(--warn)", done: "#2ef2c8" };
+const STATUS_COLOR: Record<string, string> = { active: "#3FC8FF", paused: "#FFB547", done: "#3BE38E" };
 
 /** Gantt of every project (projects.start_date → end_date), task progress inside each bar, a line for today. */
 export function ProjectGantt({ index }: { index?: number }) {
@@ -71,7 +71,7 @@ export function ProjectGantt({ index }: { index?: number }) {
             const a = dayNum(p.start_date!), b = dayNum(p.end_date!) + 1; // end date is inclusive
             const pr = q.data!.prog.get(p.id);
             const late = p.status !== "done" && p.end_date! < today;
-            const color = late ? "var(--err)" : STATUS_COLOR[p.status] ?? "var(--cyan)";
+            const color = late ? "#FF5D6C" : STATUS_COLOR[p.status] ?? "#3FC8FF";
             const when = `${fmtDate(p.start_date)} → ${fmtDate(p.end_date)}`;
             return (
               <div key={p.id} className="g-row" role="row">
@@ -88,14 +88,11 @@ export function ProjectGantt({ index }: { index?: number }) {
                     <span className="g-text">{when}{pr ? ` · ${pr.done}/${pr.n}` : ""}</span>
                   </Link>
                   {todayN >= lo && todayN < hi && <span className="g-today" style={{ left: pct(todayN) }} aria-hidden />}
+                  {i === dated.length - 1 && todayN >= lo && todayN < hi && <span className="g-today-label" style={{ left: pct(todayN) }} aria-hidden>TODAY</span>}
                 </div>
               </div>
             );
           })}
-          <div className="g-row g-foot" aria-hidden>
-            <span />
-            <div className="g-track">{todayN >= lo && todayN < hi && <span className="g-today-label" style={{ left: pct(todayN) }}>TODAY</span>}</div>
-          </div>
         </div>
       )}
       {undated.length > 0 && (

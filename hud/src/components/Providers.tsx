@@ -7,6 +7,7 @@ import { Toasts } from "./hud/Toasts";
 import { NoteSheet } from "./hud/NoteSheet";
 import { CaptureDrawer } from "./hud/Capture";
 import { Boot } from "./hud/fx/Boot";
+import { AppShell } from "./hud/Header";
 
 /** Auth gate: signed out → /login/. Signed in → BrainProvider (owner-scoped data via RLS). */
 export function Providers({ children }: { children: ReactNode }) {
@@ -35,13 +36,13 @@ export function Providers({ children }: { children: ReactNode }) {
   if (state !== "in")
     return (
       <div className="hud-root login" aria-busy="true">
-        <p className="micro">{state === "checking" ? "AUTHENTICATING…" : "REDIRECTING TO SIGN-IN…"}</p>
+        <p className="micro">{state === "checking" ? "Authenticating…" : "Redirecting to sign-in…"}</p>
       </div>
     );
   return (
     <BrainProvider>
       <Boot>
-        <div className="hud-root">{children}</div>
+        <div className="hud-root"><AppShell>{children}</AppShell></div>
       </Boot>
       <Toasts />
       <NoteSheet />

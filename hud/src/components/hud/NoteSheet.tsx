@@ -50,7 +50,7 @@ export function NoteSheet() {
   const call = note?.calls?.[0];
   const tags = (note?.note_tags ?? []).filter((t) => t.tags);
   return (
-    <Drawer open={!!noteId} onClose={close} title={note ? `${typeLabel(note.sources?.type)} · ${fmtDate(note.note_date)}` : "LOADING"}>
+    <Drawer open={!!noteId} onClose={close} title={note ? `${typeLabel(note.sources?.type)} · ${fmtDate(note.note_date)}` : "Loading"}>
       {err && <p className="c-err">{err}</p>}
       {note && (
         <div className="stack">

@@ -10,12 +10,6 @@ const typing = (t: EventTarget | null) => {
   return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 };
 
-/** Header button that opens the global Capture drawer (also the `c` key). */
-export function CaptureButton() {
-  const { setCaptureOpen } = useBrain();
-  return <button className="hud-btn on" onClick={() => setCaptureOpen(true)} aria-keyshortcuts="c" title="Capture a note (C)">+ CAPTURE</button>;
-}
-
 /**
  * The Capture drawer, mounted once for the whole app. The draft lives here, so closing the drawer or a failed
  * save keeps the typed text. On success: close, toast, and bump BrainProvider.version (Recently added, Calls reload).
@@ -37,7 +31,7 @@ export function CaptureDrawer() {
   }, [setCaptureOpen]);
 
   return (
-    <Drawer open={captureOpen} onClose={() => setCaptureOpen(false)} title="CAPTURE A NOTE">
+    <Drawer open={captureOpen} onClose={() => setCaptureOpen(false)} title="Capture a note">
       <CaptureForm clients={clients.data ?? []} draft={draft} setDraft={setDraft}
         onSaved={(m) => { setDraft(emptyDraft()); setCaptureOpen(false); pushToast({ level: "info", title: m }); dataChanged(); }} />
     </Drawer>

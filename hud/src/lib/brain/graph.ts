@@ -6,13 +6,13 @@ import type { Snapshot } from "./snapshot";
 
 export type SectorKey = "calls" | "people" | "clients" | "offers" | "actions";
 export const SECTORS: { key: SectorKey; label: string; color: string }[] = [
-  { key: "calls", label: "CALLS", color: "#3FD8FF" },
-  { key: "people", label: "PEOPLE", color: "#9C8CFF" },
-  { key: "clients", label: "CLIENTS", color: "#2EF2C8" },
+  { key: "calls", label: "CALLS", color: "#3FC8FF" },
+  { key: "people", label: "PEOPLE", color: "#A78BFA" },
+  { key: "clients", label: "CLIENTS", color: "#3BE3B0" },
   { key: "offers", label: "OFFERS", color: "#FFC857" },
   { key: "actions", label: "ACTIONS", color: "#FF9A4D" },
 ];
-export const LINKED_COLOR = "#FF5C7A";
+export const LINKED_COLOR = "#FF5D6C";
 
 export type GNode = {
   id: string;

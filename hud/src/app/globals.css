@@ -2,20 +2,19 @@
 @import "../styles/hud.css";
 @import "../styles/app.css";
 
+/* Tailwind theme = the command-center tokens (values live in styles/hud.css :root) */
 @theme inline {
-  --color-bg: #02060c;
-  --color-panel: rgba(5, 16, 28, 0.72);
-  --color-line: rgba(63, 216, 255, 0.22);
-  --color-cyan: #3fd8ff;
-  --color-ice: #bff4ff;
-  --color-ice-2: #e6fbff;
-  --color-text: #cff6ff;
-  --color-muted: #5fa9c0;
-  --color-dim: #4e8fa6;
-  --color-ok: #3fd8ff;
-  --color-warn: #ffc857;
-  --color-err: #ff5c7a;
-  --font-display: var(--font-orbitron);
-  --font-ui: var(--font-rajdhani);
-  --font-mono: var(--font-share-tech-mono);
+  --color-bg: #030914;
+  --color-pn: rgba(8, 26, 48, 0.72);
+  --color-pn2: rgba(10, 34, 62, 0.9);
+  --color-ln: #16385e;
+  --color-ln2: #1f5287;
+  --color-ac: #2eb8ff;
+  --color-ice: #d6eeff;
+  --color-mu: #83a6c6;
+  --color-ok: #3be38e;
+  --color-warn: #ffb547;
+  --color-err: #ff5d6c;
+  --font-ui: var(--font-exo2);
+  --font-mono: var(--font-jetbrains);
 }

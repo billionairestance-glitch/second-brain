@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { Header } from "@/components/hud/Header";
 import { HudPanel } from "@/components/hud/HudPanel";
 import { Badge, Drawer, ErrorLine, ExtLink, Loading, PageHead } from "@/components/ui/ui";
 import { ProjectForm } from "@/components/tasks/forms";
@@ -16,7 +15,6 @@ import { fmtDate } from "@/lib/app/fmt";
 export default function ClientsPage() {
   return (
     <>
-      <Header />
       <Suspense fallback={<main className="page"><Loading /></main>}>
         <Clients />
       </Suspense>
@@ -31,19 +29,20 @@ function Clients() {
   const c = id ? clients.data?.find((x) => x.id === id) : null;
   return (
     <main className="page">
-      <PageHead kicker="RELATIONSHIPS" title={c ? c.name : "Clients"}>
-        {id && <Link className="hud-btn" href="/clients/">◂ ALL CLIENTS</Link>}
+      <PageHead kicker="Relationships" title={c ? c.name : "Clients"}>
+        {id && <Link className="hud-btn" href="/clients/">◂ All clients</Link>}
       </PageHead>
       <ErrorLine>{clients.error}</ErrorLine>
       {clients.loading && <Loading />}
       {!id && clients.data && (
-        <HudPanel title="CLIENTS" readout={`${clients.data.length}`}>
+        <HudPanel title="Clients" readout={`${clients.data.length}`}>
           {clients.data.length === 0 && <p className="empty">No clients yet. They&apos;re created when you record a note with a client name.</p>}
           <div className="list">
             {clients.data.map((x) => {
               const np = projects.data?.filter((p) => p.client_id === x.id).length ?? 0;
               return (
-                <div key={x.id} className="row-item">
+                <div key={x.id} className="row-item client-row">
+                  <span className="avatar sm" aria-hidden>{initials(x.name)}</span>
                   <Link className="title" href={`/clients/?id=${x.id}`}>{x.name}</Link>
                   <span className="meta">{x.company && <span>{x.company}</span>}<Badge kind={x.status === "active" ? "ok" : "neutral"}>{x.status}</Badge>{np > 0 && <Badge kind="neutral">{np} project(s)</Badge>}</span>
                 </div>
@@ -73,14 +72,17 @@ function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
 
   return (
     <div className="stack">
-      <HudPanel title="CLIENT" readout={<Badge kind={c.status === "active" ? "ok" : "neutral"}>{c.status}</Badge>}>
-        <div className="meta">{c.company && <span>{c.company}</span>}{c.industry && <span>{c.industry}</span>}</div>
-        {c.notes && <p className="muted">{c.notes}</p>}
-      </HudPanel>
+      <section className="hud-panel client-hero">
+        <span className="avatar" aria-hidden>{initials(c.name)}</span>
+        <div style={{ minWidth: 0 }}>
+          <div className="meta"><Badge kind={c.status === "active" ? "ok" : "neutral"}>{c.status}</Badge>{c.company && <span>{c.company}</span>}{c.industry && <span>{c.industry}</span>}</div>
+          {c.notes && <p className="muted" style={{ margin: "6px 0 0" }}>{c.notes}</p>}
+        </div>
+      </section>
 
       <PreCallBrief c={c} />
 
-      <HudPanel title="PROJECTS" readout={<button className="hud-btn" onClick={() => setPf(true)}>+ NEW PROJECT</button>}>
+      <HudPanel title="Projects" readout={<button className="hud-btn" onClick={() => setPf(true)}>+ New project</button>}>
         <ErrorLine>{projects.error}</ErrorLine>
         {projects.data?.length === 0 && <p className="empty">No projects for this client.</p>}
         <div className="list">
@@ -96,24 +98,33 @@ function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
         </div>
       </HudPanel>
 
-      <HudPanel title="TIMELINE" readout={timeline.data ? `${timeline.data.length}` : undefined}>
+      <HudPanel title="Timeline" readout={timeline.data ? `${timeline.data.length}` : undefined}>
         <ErrorLine>{timeline.error}</ErrorLine>
         {timeline.loading && <Loading />}
         {timeline.data?.length === 0 && <p className="empty">Nothing yet for this client.</p>}
-        <div className="list">
+        <div className="tl">
           {timeline.data?.map((r, i) => (
-            <div key={`${r.note_id}-${i}`} className="row-item">
-              <button className="title" onClick={() => r.note_id && openNote(r.note_id)}>{r.title}</button>
-              <span className="meta"><span>{fmtDate(r.event_date)}</span><Badge kind="neutral">{r.event_type === "framework_applied" ? "framework applied" : r.source_type}</Badge><ExtLink url={r.source_url} /></span>
-              {r.summary && <span className="excerpt clamp">{r.summary}</span>}
+            <div key={`${r.note_id}-${i}`} className="tl-i" style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }}>
+              <span className="tl-d">{fmtDate(r.event_date)}</span>
+              <span className="tl-dot" aria-hidden />
+              <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+                <button className="title linkish" style={{ textAlign: "left" }} onClick={() => r.note_id && openNote(r.note_id)}>{r.title}</button>
+                <span className="meta"><Badge kind="neutral">{r.event_type === "framework_applied" ? "framework applied" : r.source_type}</Badge><ExtLink url={r.source_url} /></span>
+                {r.summary && <span className="excerpt clamp">{r.summary}</span>}
+              </div>
             </div>
           ))}
         </div>
       </HudPanel>
 
-      <Drawer open={pf} onClose={() => setPf(false)} title="NEW PROJECT">
+      <Drawer open={pf} onClose={() => setPf(false)} title="New project">
         <ProjectForm project={null} clientId={c.id} clients={clients} onDone={(m) => { setPf(false); pushToast({ level: "info", title: m }); dataChanged(); }} />
       </Drawer>
     </div>
   );
+}
+
+/** Up to two initials from a real client name. */
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 }

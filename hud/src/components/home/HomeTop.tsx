@@ -8,6 +8,34 @@ import { useClients } from "@/lib/app/data";
 import { Empty, HudPanel } from "../hud/HudPanel";
 import { Drawer } from "../ui/ui";
 import { ScheduleForm } from "../calls/ScheduleForm";
+import { Icon } from "../hud/Header";
+
+const QC = {
+  capture: "M12 5v14M5 12h14",
+  schedule: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4",
+  ask: "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
+  review: "M4 7h16v13H4zM9 7V4h6v3",
+};
+
+/** Four shortcuts: the global Capture drawer, the schedule form, Ask, and Calls › Digests (where the weekly review runs). */
+export function QuickCommands() {
+  const { setCaptureOpen, pushToast, dataChanged } = useBrain();
+  const [sched, setSched] = useState(false);
+  const clients = useClients();
+  return (
+    <HudPanel title="QUICK COMMANDS" index={0}>
+      <div className="qc">
+        <button onClick={() => setCaptureOpen(true)} aria-keyshortcuts="c"><Icon d={QC.capture} size={17} />Capture a note</button>
+        <button onClick={() => setSched(true)}><Icon d={QC.schedule} size={17} />Schedule a call</button>
+        <Link href="/ask/"><Icon d={QC.ask} size={17} />Ask your brain</Link>
+        <Link href="/calls/#digests"><Icon d={QC.review} size={17} />Run weekly review</Link>
+      </div>
+      <Drawer open={sched} onClose={() => setSched(false)} title="Schedule a call">
+        <ScheduleForm call={null} clients={clients.data ?? []} onDone={() => { setSched(false); pushToast({ level: "info", title: "Call saved" }); dataChanged(); }} />
+      </Drawer>
+    </HudPanel>
+  );
+}
 
 /** The next scheduled call (starts_at > now, status scheduled) with a link to its client's pre-call brief. */
 export function NextCallCard() {
@@ -18,7 +46,7 @@ export function NextCallCard() {
   const url = safeUrl(next?.meeting_url);
   return (
     <HudPanel title="NEXT CALL" className="next-call" index={0}>
-      {!snap && <Empty>LINKING MEMORY CORE…</Empty>}
+      {!snap && <Empty>Linking memory core…</Empty>}
       {snap && !next && (
         <div className="stack">
           <Empty>No upcoming calls scheduled.</Empty>
@@ -38,13 +66,13 @@ export function NextCallCard() {
           {next.agenda && <p className="excerpt">{next.agenda}</p>}
           <div className="frow">
             {next.client_id
-              ? <Link className="hud-btn on" href={`/clients/?id=${next.client_id}#brief`}>OPEN BRIEF</Link>
-              : <Link className="hud-btn" href="/calls/#upcoming">LINK A CLIENT FOR A BRIEF</Link>}
+              ? <Link className="hud-btn on" href={`/clients/?id=${next.client_id}#brief`}>Open brief</Link>
+              : <Link className="hud-btn" href="/calls/#upcoming">Link a client for a brief</Link>}
             {url && <a className="hud-btn" href={url} target="_blank" rel="noopener noreferrer">JOIN ↗</a>}
           </div>
         </div>
       )}
-      <Drawer open={sched} onClose={() => setSched(false)} title="SCHEDULE A CALL">
+      <Drawer open={sched} onClose={() => setSched(false)} title="Schedule a call">
         <ScheduleForm call={null} clients={clients.data ?? []} onDone={() => { setSched(false); pushToast({ level: "info", title: "Call saved" }); dataChanged(); }} />
       </Drawer>
     </HudPanel>

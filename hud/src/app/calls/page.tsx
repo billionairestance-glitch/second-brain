@@ -1,7 +1,6 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Header } from "@/components/hud/Header";
 import { HudPanel } from "@/components/hud/HudPanel";
 import { Badge, Drawer, ErrorLine, ExtLink, Loading, PageHead, Seg } from "@/components/ui/ui";
 import { ScheduleForm } from "@/components/calls/ScheduleForm";
@@ -38,9 +37,8 @@ export default function CallsPage() {
 
   return (
     <>
-      <Header />
       <main className="page">
-        <PageHead kicker="CALLS & NOTES" title="Calls">
+        <PageHead kicker="Calls & notes" title="Calls">
           <button className="hud-btn on" onClick={() => setSched({ open: true, call: null })}>+ SCHEDULE A CALL</button>
         </PageHead>
         <Seg label="Calls view" value={sub} options={SUBS} onChange={setSub} />
@@ -49,7 +47,7 @@ export default function CallsPage() {
         {sub === "attention" && <Attention />}
         {sub === "digests" && <Digests />}
       </main>
-      <Drawer open={sched.open} onClose={() => setSched({ open: false, call: null })} title={sched.call ? "EDIT SCHEDULED CALL" : "SCHEDULE A CALL"}>
+      <Drawer open={sched.open} onClose={() => setSched({ open: false, call: null })} title={sched.call ? "Edit scheduled call" : "Schedule a call"}>
         <ScheduleForm call={sched.call} clients={clients.data ?? []} onDone={() => { setSched({ open: false, call: null }); pushToast({ level: "info", title: "Call saved" }); dataChanged(); }} />
       </Drawer>
     </>
@@ -86,8 +84,8 @@ function Upcoming({ onEdit }: { onEdit: (s: Scheduled) => void }) {
             {s.agenda && <span className="excerpt clamp">{s.agenda}</span>}
             <span className="actions">
               {s.client_id && <Link className="hud-btn" href={`/clients/?id=${s.client_id}#brief`}>PRE-CALL BRIEF</Link>}
-              <button className="hud-btn" onClick={() => onEdit(s)}>EDIT</button>
-              <button className="hud-btn" onClick={() => void cancel(s)}>CANCEL</button>
+              <button className="hud-btn" onClick={() => onEdit(s)}>Edit</button>
+              <button className="hud-btn" onClick={() => void cancel(s)}>Cancel</button>
             </span>
           </div>
         ))}
@@ -133,7 +131,7 @@ function CallsList() {
         <select aria-label="Tag" value={f.tag} onChange={set("tag")}><option value="">All tags</option>{tags.data?.map((t) => <option key={t.id} value={t.id}>{t.kind}: {t.name}</option>)}</select>
         <label className="inline"><span className="micro">From</span><input type="date" value={f.from} onChange={set("from")} /></label>
         <label className="inline"><span className="micro">To</span><input type="date" value={f.to} onChange={set("to")} /></label>
-        {(f.client || f.tag || f.from || f.to) && <button className="hud-btn" onClick={() => setF({ client: "", tag: "", from: "", to: "" })}>CLEAR</button>}
+        {(f.client || f.tag || f.from || f.to) && <button className="hud-btn" onClick={() => setF({ client: "", tag: "", from: "", to: "" })}>Clear</button>}
       </div>
       <ErrorLine>{q.error}</ErrorLine>
       {q.loading && <Loading />}
@@ -179,7 +177,7 @@ function Digests() {
   }
 
   return (
-    <HudPanel title="DIGESTS" readout={<button className="hud-btn" onClick={() => void runWeekly()} disabled={running}>{running ? "RUNNING…" : "RUN WEEKLY REVIEW"}</button>}>
+    <HudPanel title="DIGESTS" readout={<button className="hud-btn" onClick={() => void runWeekly()} disabled={running}>{running ? "Running…" : "Run weekly review"}</button>}>
       <ErrorLine>{q.error}</ErrorLine>
       {q.loading && <Loading />}
       {q.data?.length === 0 && <p className="empty">No digests yet. The nightly job writes one each day.</p>}
