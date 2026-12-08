@@ -68,7 +68,7 @@ export function PreCallBrief({ c }: { c: Client }) {
   return (
     <details id="brief" ref={ref} className="brief" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary className="hud-btn on">PRE-CALL BRIEF {open ? "▾" : "▸"}</summary>
-      <HudPanel title="PRE-CALL BRIEF" readout={<button className="hud-btn" onClick={() => void addAi()} disabled={ai.busy || !d}>{ai.busy ? "WRITING…" : "ADD AI SUMMARY"}</button>}>
+      <HudPanel title="PRE-CALL BRIEF" readout={<button className="hud-btn" onClick={() => void addAi()} disabled={ai.busy || !d}>{ai.busy ? "Writing…" : "Add AI summary"}</button>}>
         <ErrorLine>{data.error}</ErrorLine>
         {open && !d && !data.error && <Loading />}
         {d && (

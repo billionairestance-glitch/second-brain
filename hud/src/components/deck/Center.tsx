@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { localDay, TZ, useMyActions, useNextCall, usePeople } from "@/lib/brain/hooks";
+import { localDay, OWNER_NAME, TZ, useMyActions, useNextCall, usePeople } from "@/lib/brain/hooks";
 import { runAsk, runSearch, type AskOutcome, type Citation } from "@/lib/brain/ask";
 import { HudPanel } from "../hud/HudPanel";
 import { Waveform } from "../hud/fx/Waveform";
@@ -18,7 +18,7 @@ export function Greeting() {
     const id = setTimeout(() => setWord(greetingWord()), 0);
     return () => clearTimeout(id);
   }, []);
-  const text = useScramble(`${word}, Billy.`);
+  const text = useScramble(`${word}, ${OWNER_NAME}.`);
   const { items } = useMyActions();
   const next = useNextCall();
   const { snap } = useBrain();
@@ -32,7 +32,7 @@ export function Greeting() {
   }
   return (
     <div>
-      <h2 className="greet" aria-label={`${word}, Billy.`}>{text}</h2>
+      <h2 className="greet" aria-label={`${word}, ${OWNER_NAME}.`}>{text}</h2>
       <p className="status-line">{snap ? parts.map((p, i) => <span key={i}>{i > 0 && " · "}{p}</span>) : "Linking memory core…"}</p>
     </div>
   );
@@ -152,7 +152,7 @@ export function Command({ greeting = true }: { greeting?: boolean }) {
           ))}
         </div>
       )}
-      {busy && <p className="micro" aria-live="polite">QUERYING MEMORY CORE…</p>}
+      {busy && <p className="micro" aria-live="polite">Searching your notes…</p>}
       {out && <Response out={out} onSearch={() => void search(out.question)} />}
     </>
   );
@@ -205,17 +205,17 @@ export function Response({ out, onSearch }: { out: AskOutcome; onSearch: () => v
         <>
           <div className="alert" role="alert">● AI CORE OFFLINE · {out.reason.toUpperCase().replace(/_/g, " ")}</div>
           <p className="muted" style={{ marginTop: 0 }}>Claude is unavailable, so no answer was written. These are the notes it would have used:</p>
-          {out.sources.length ? <SourceCards items={out.sources} /> : <p className="empty">NO MATCHING SOURCES</p>}
-          <div style={{ marginTop: 12 }}><button className="hud-btn on" onClick={onSearch}>SEARCH INSTEAD</button></div>
+          {out.sources.length ? <SourceCards items={out.sources} /> : <p className="empty">No matching sources</p>}
+          <div style={{ marginTop: 12 }}><button className="hud-btn pri" onClick={onSearch}>Search instead</button></div>
         </>
       )}
       {out.kind === "search" && (
-        out.results.length ? <SourceCards items={out.results.map((r) => ({ note_id: r.note_id, title: r.title, date: r.date, source_type: r.source_type, excerpt: r.excerpts?.[0] }))} /> : <p className="empty">NO MATCHES</p>
+        out.results.length ? <SourceCards items={out.results.map((r) => ({ note_id: r.note_id, title: r.title, date: r.date, source_type: r.source_type, excerpt: r.excerpts?.[0] }))} /> : <p className="empty">No matches</p>
       )}
       {out.kind === "error" && (
         <>
           <div className="alert warn" role="alert">● REQUEST FAILED · {out.message}</div>
-          <button className="hud-btn" onClick={onSearch}>SEARCH INSTEAD</button>
+          <button className="hud-btn" onClick={onSearch}>Search instead</button>
         </>
       )}
     </HudPanel>

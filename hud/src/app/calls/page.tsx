@@ -5,11 +5,12 @@ import { HudPanel } from "@/components/hud/HudPanel";
 import { Badge, Drawer, ErrorLine, ExtLink, Loading, PageHead, Seg } from "@/components/ui/ui";
 import { ScheduleForm } from "@/components/calls/ScheduleForm";
 import { Attention } from "@/components/calls/Attention";
+import { DIGEST_SCHEDULE, useRunWeeklyReview } from "@/components/calls/weekly";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { sb, invoke } from "@/lib/supabase";
+import { sb } from "@/lib/supabase";
 import { must, useLoad } from "@/lib/app/useLoad";
 import { nameOf, useClients, type Scheduled } from "@/lib/app/data";
-import { fmtDate, fmtDateTime, friendly, typeLabel } from "@/lib/app/fmt";
+import { fmtDate, fmtDateTime, typeLabel } from "@/lib/app/fmt";
 
 type Sub = "upcoming" | "calls" | "attention" | "digests";
 const SUBS: [Sub, string][] = [["upcoming", "Upcoming"], ["calls", "Calls"], ["attention", "Needs attention"], ["digests", "Digests"]];
@@ -39,10 +40,11 @@ export default function CallsPage() {
     <>
       <main className="page">
         <PageHead kicker="Calls & notes" title="Calls">
-          <button className="hud-btn on" onClick={() => setSched({ open: true, call: null })}>+ SCHEDULE A CALL</button>
+          <button className="hud-btn pri" onClick={() => setSched({ open: true, call: null })}>+ Schedule a call</button>
         </PageHead>
         <Seg label="Calls view" value={sub} options={SUBS} onChange={setSub} />
         {sub === "upcoming" && <Upcoming onEdit={(call) => setSched({ open: true, call })} />}
+        {sub === "upcoming" && <PastOpen />}
         {sub === "calls" && <CallsList />}
         {sub === "attention" && <Attention />}
         {sub === "digests" && <Digests />}
@@ -69,7 +71,7 @@ function Upcoming({ onEdit }: { onEdit: (s: Scheduled) => void }) {
   }
 
   return (
-    <HudPanel title="UPCOMING" readout={q.data ? `${q.data.length} SCHEDULED` : undefined}>
+    <HudPanel title="Upcoming" readout={q.data ? `${q.data.length} scheduled` : undefined}>
       <ErrorLine>{q.error}</ErrorLine>
       {q.loading && <Loading />}
       {q.data?.length === 0 && <p className="empty">Nothing scheduled. Use “+ Schedule a call”.</p>}
@@ -83,10 +85,69 @@ function Upcoming({ onEdit }: { onEdit: (s: Scheduled) => void }) {
             </span>
             {s.agenda && <span className="excerpt clamp">{s.agenda}</span>}
             <span className="actions">
-              {s.client_id && <Link className="hud-btn" href={`/clients/?id=${s.client_id}#brief`}>PRE-CALL BRIEF</Link>}
+              {s.client_id && <Link className="hud-btn" href={`/clients/?id=${s.client_id}#brief`}>Pre-call brief</Link>}
               <button className="hud-btn" onClick={() => onEdit(s)}>Edit</button>
               <button className="hud-btn" onClick={() => void cancel(s)}>Cancel</button>
             </span>
+          </div>
+        ))}
+      </div>
+    </HudPanel>
+  );
+}
+
+type RecCall = { id: string; call_date: string | null; client_id: string | null; notes: { title: string } | null };
+
+/** Scheduled calls whose time has passed (3 h grace) but that were never closed: mark done, or link the recorded call. */
+function PastOpen() {
+  const clients = useClients();
+  const { pushToast, dataChanged } = useBrain();
+  const [linking, setLinking] = useState<string | null>(null);
+  const [pick, setPick] = useState("");
+  const q = useLoad(async () => must(await sb().from("scheduled_calls").select("*").eq("status", "scheduled")
+    .lt("starts_at", new Date(Date.now() - 3 * 3600e3).toISOString()).order("starts_at", { ascending: false })) as Scheduled[], []);
+  const recs = useLoad(async () => must(await sb().from("calls").select("id, call_date, client_id, notes(title)").order("call_date", { ascending: false }).limit(200)) as unknown as RecCall[], []);
+
+  async function close(s: Scheduled, callId: string | null) {
+    const { error } = await sb().from("scheduled_calls").update(callId ? { status: "done", call_id: callId } : { status: "done" }).eq("id", s.id);
+    if (error) return pushToast({ level: "error", title: "Not saved", body: error.message });
+    pushToast({ level: "info", title: callId ? "Call closed and linked to its recording" : "Call marked done" });
+    setLinking(null);
+    setPick("");
+    dataChanged();
+  }
+  /** Same client first, then closest call date. */
+  const options = (s: Scheduled) => {
+    const day = s.starts_at.slice(0, 10);
+    const dist = (r: RecCall) => (r.call_date ? Math.abs(Date.parse(r.call_date) - Date.parse(day)) : 9e15);
+    return [...(recs.data ?? [])].sort((a, b) => Number(b.client_id === s.client_id && !!s.client_id) - Number(a.client_id === s.client_id && !!s.client_id) || dist(a) - dist(b));
+  };
+
+  if (!q.data?.length) return null;
+  return (
+    <HudPanel title="Past, not closed" readout={`${q.data.length}`}>
+      <p className="muted small" style={{ margin: "0 0 6px" }}>These calls were scheduled for a time that has passed. Close each one so it doesn&apos;t linger.</p>
+      <ErrorLine>{q.error}</ErrorLine>
+      <div className="list">
+        {q.data.map((s) => (
+          <div key={s.id} className="row-item">
+            <span className="title static">{s.title}</span>
+            <span className="meta"><span>{fmtDateTime(s.starts_at)}</span><Badge>{nameOf(clients.data, s.client_id)}</Badge></span>
+            {linking === s.id ? (
+              <form className="frow" onSubmit={(e) => { e.preventDefault(); if (pick) void close(s, pick); }}>
+                <select aria-label="Recorded call" value={pick} onChange={(e) => setPick(e.target.value)} autoFocus>
+                  <option value="">Choose the recorded call…</option>
+                  {options(s).map((r) => <option key={r.id} value={r.id}>{r.notes?.title ?? "Call"} · {fmtDate(r.call_date)}</option>)}
+                </select>
+                <button className="hud-btn pri" disabled={!pick}>Link and close</button>
+                <button type="button" className="hud-btn" onClick={() => { setLinking(null); setPick(""); }}>Back</button>
+              </form>
+            ) : (
+              <span className="actions">
+                <button className="hud-btn pri" onClick={() => void close(s, null)}>Mark done</button>
+                {!!recs.data?.length && <button className="hud-btn" onClick={() => { setLinking(s.id); setPick(""); }}>Link recording</button>}
+              </span>
+            )}
           </div>
         ))}
       </div>
@@ -147,7 +208,7 @@ function CallsList() {
                 <span>{fmtDate(n.sources?.occurred_at ?? n.note_date)}</span>
                 <Badge kind="neutral">{n.calls?.length ? "recorded call" : typeLabel(n.sources.type)}</Badge>
                 <Badge>{nameOf(clients.data, n.client_id)}</Badge>
-                <ExtLink url={n.sources?.url}>▶ recording</ExtLink>
+                <ExtLink url={n.sources?.url}>{n.calls?.length ? "▶ Recording" : "Open source ↗"}</ExtLink>
               </span>
               {attendees.length > 0 && <span className="meta">With: {attendees.join(", ")}</span>}
               {n.summary && <span className="excerpt clamp">{n.summary}</span>}
@@ -163,25 +224,24 @@ function CallsList() {
 type Digest = { id: string; kind: string; period_start: string; period_end: string | null; summary: string | null; content: unknown };
 
 function Digests() {
-  const { pushToast, dataChanged } = useBrain();
-  const [running, setRunning] = useState(false);
+  const [kind, setKind] = useState<"weekly" | "daily">("weekly");
+  const weekly = useRunWeeklyReview();
   const q = useLoad(async () => must(await sb().from("digests").select("*").order("period_start", { ascending: false }).limit(200)) as unknown as Digest[], []);
-
-  async function runWeekly() {
-    setRunning(true);
-    const r = await invoke("weekly-review", {});
-    setRunning(false);
-    if (!r.ok) return pushToast({ level: "warn", title: "Weekly review not written", body: friendly(r.message) });
-    pushToast({ level: "info", title: "Weekly review written" });
-    dataChanged();
-  }
+  const n = { weekly: q.data?.filter((d) => d.kind === "weekly").length ?? 0, daily: q.data?.filter((d) => d.kind === "daily").length ?? 0 };
+  const rows = q.data?.filter((d) => d.kind === kind);
 
   return (
-    <HudPanel title="DIGESTS" readout={<button className="hud-btn" onClick={() => void runWeekly()} disabled={running}>{running ? "Running…" : "Run weekly review"}</button>}>
+    <HudPanel title="Digests" readout={kind === "weekly"
+      ? <button className="hud-btn pri" onClick={() => void weekly.run()} disabled={weekly.running}>{weekly.running ? "Running…" : "Run weekly review now"}</button>
+      : undefined}>
+      <div className="frow" style={{ marginBottom: 10 }}>
+        <Seg label="Digest type" value={kind} onChange={setKind} options={[["weekly", `Weekly ${n.weekly}`], ["daily", `Daily ${n.daily}`]]} />
+      </div>
+      <p className="muted small" style={{ margin: "0 0 8px" }}>{DIGEST_SCHEDULE[kind]}</p>
       <ErrorLine>{q.error}</ErrorLine>
       {q.loading && <Loading />}
-      {q.data?.length === 0 && <p className="empty">No digests yet. The nightly job writes one each day.</p>}
-      <div className="list">{q.data?.map((d) => <DigestItem key={d.id} d={d} />)}</div>
+      {rows?.length === 0 && <p className="empty">No {kind} digests yet.</p>}
+      <div className="list">{rows?.map((d) => <DigestItem key={d.id} d={d} />)}</div>
     </HudPanel>
   );
 }

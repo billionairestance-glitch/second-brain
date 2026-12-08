@@ -49,8 +49,8 @@ export default function TasksPage() {
     <>
       <main className="page">
         <PageHead kicker="Work" title="Tasks & projects">
-          <button className="hud-btn" onClick={() => setDrawer({ kind: "project", project: null, clientId: f.client || null })}>+ NEW PROJECT</button>
-          <button className="hud-btn on" onClick={() => setDrawer({ kind: "task", task: null, defaults: { client_id: f.client || null, project_id: f.project || null } })}>+ NEW TASK</button>
+          <button className="hud-btn" onClick={() => setDrawer({ kind: "project", project: null, clientId: f.client || null })}>+ New project</button>
+          <button className="hud-btn pri" onClick={() => setDrawer({ kind: "task", task: null, defaults: { client_id: f.client || null, project_id: f.project || null } })}>+ New task</button>
         </PageHead>
 
         <div className="filters" role="group" aria-label="Task filters">
@@ -238,7 +238,7 @@ function ProjectPanel({ id, tasks, ctx, setDrawer, move }: { id: string; tasks: 
       {p.description && <p className="muted">{p.description}</p>}
       <div className="frow">
         <button className="hud-btn" onClick={() => setDrawer({ kind: "project", project: p, clientId: p.client_id })}>Edit project</button>
-        <button className="hud-btn on" onClick={() => setDrawer({ kind: "task", task: null, defaults: { project_id: p.id, client_id: p.client_id } })}>+ ADD TASK</button>
+        <button className="hud-btn pri" onClick={() => setDrawer({ kind: "task", task: null, defaults: { project_id: p.id, client_id: p.client_id } })}>+ Add task</button>
       </div>
       <div className="meta">{d} of {pt.length} task(s) done</div>
       <span className="bar"><span style={{ width: `${pt.length ? Math.round((d / pt.length) * 100) : 0}%` }} /></span>

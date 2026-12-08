@@ -53,7 +53,7 @@ export function Seg<T extends string>({ value, options, onChange, label }: { val
   );
 }
 
-export function Loading({ children = "LOADING…" }: { children?: ReactNode }) {
+export function Loading({ children = "Loading…" }: { children?: ReactNode }) {
   return <p className="empty" aria-busy="true">{children}</p>;
 }
 

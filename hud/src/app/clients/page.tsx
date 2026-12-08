@@ -70,6 +70,7 @@ function Clients() {
 function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
   const { openNote, pushToast, dataChanged } = useBrain();
   const [pf, setPf] = useState(false);
+  const [editing, setEditing] = useState(false);
   const projects = useLoad(async () => {
     const ps = must(await sb().from("projects").select("*").eq("client_id", c.id).order("name"));
     const counts = ps.length ? must(await sb().from("tasks").select("project_id, status").in("project_id", ps.map((p) => p.id))) : [];
@@ -88,6 +89,7 @@ function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
           <div className="meta"><Badge kind={c.status === "active" ? "ok" : "neutral"}>{c.status}</Badge>{c.company && <span>{c.company}</span>}{c.industry && <span>{c.industry}</span>}</div>
           {c.notes && <p className="muted" style={{ margin: "6px 0 0" }}>{c.notes}</p>}
         </div>
+        <button className="hud-btn" style={{ marginLeft: "auto", alignSelf: "flex-start" }} onClick={() => setEditing(true)}>Edit client</button>
       </section>
 
       <PreCallBrief c={c} />
@@ -127,6 +129,9 @@ function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
         </div>
       </HudPanel>
 
+      <Drawer open={editing} onClose={() => setEditing(false)} title="Edit client">
+        {editing && <ClientForm client={c} clients={clients} onDone={(_, name) => { setEditing(false); pushToast({ level: "info", title: `Client saved: ${name}` }); dataChanged(); }} />}
+      </Drawer>
       <Drawer open={pf} onClose={() => setPf(false)} title="New project">
         <ProjectForm project={null} clientId={c.id} clients={clients} onDone={(m) => { setPf(false); pushToast({ level: "info", title: m }); dataChanged(); }} />
       </Drawer>

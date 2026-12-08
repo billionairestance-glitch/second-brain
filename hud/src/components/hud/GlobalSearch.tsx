@@ -47,9 +47,9 @@ export function GlobalSearch() {
         onFocus={() => res && q.trim().length >= 2 && setOpen(true)} placeholder="Search notes, calls, frameworks…" autoComplete="off" />
       {open && (
         <div className="gsearch-panel hud-panel" aria-live="polite">
-          {!res && <p className="empty">SEARCHING…</p>}
+          {!res && <p className="empty">Searching…</p>}
           {res && "error" in res && <p className="notice bad">{res.error}</p>}
-          {res && "results" in res && (res.results.length === 0 ? <p className="empty">NO MATCHES</p> : res.results.map((r) => (
+          {res && "results" in res && (res.results.length === 0 ? <p className="empty">No matches</p> : res.results.map((r) => (
             <button key={r.note_id} type="button" className="row-item clickable" onClick={() => { setOpen(false); openNote(r.note_id); }}>
               <span className="title">{r.title}</span>
               <span className="meta">
