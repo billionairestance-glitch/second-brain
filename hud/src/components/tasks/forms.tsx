@@ -106,3 +106,41 @@ export function ProjectForm({ project, clientId, clients, onDone }: { project: P
     </form>
   );
 }
+
+/** New client: a row in `clients` (owner_id defaults to the signed-in user; status lead/active/past). Names must be unique (case-insensitive). */
+export function ClientForm({ clients, onDone }: { clients: Client[]; onDone: (id: string, name: string) => void }) {
+  const [v, setV] = useState({ name: "", company: "", status: "lead", industry: "", notes: "" });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const name = v.name.trim();
+    if (clients.some((c) => c.name.trim().toLowerCase() === name.toLowerCase())) { setMsg(`“${name}” already exists.`); return; }
+    setBusy(true);
+    setMsg(null);
+    try {
+      const row = must(await sb().from("clients").insert({
+        name, status: v.status, company: v.company.trim() || null, industry: v.industry.trim() || null, notes: v.notes.trim() || null,
+      }).select("id").single());
+      onDone(row.id, name);
+    } catch (err) {
+      setBusy(false);
+      setMsg(msgOf(err));
+    }
+  }
+  return (
+    <form className="stack form" onSubmit={submit}>
+      <label className="field"><span className="micro">Name</span><input required maxLength={200} value={v.name} onChange={set("name")} autoFocus /></label>
+      <div className="frow">
+        <label className="field grow"><span className="micro">Company</span><input maxLength={200} value={v.company} onChange={set("company")} /></label>
+        <label className="field"><span className="micro">Status</span>
+          <select value={v.status} onChange={set("status")}><option value="lead">Lead</option><option value="active">Active</option><option value="past">Past</option></select>
+        </label>
+      </div>
+      <label className="field"><span className="micro">Industry</span><input maxLength={200} value={v.industry} onChange={set("industry")} /></label>
+      <label className="field"><span className="micro">Notes</span><textarea rows={4} value={v.notes} onChange={set("notes")} /></label>
+      <div className="frow"><button className="hud-btn pri" disabled={busy || !v.name.trim()}>{busy ? "Saving…" : "Add client"}</button>{msg && <span className="c-err">{msg}</span>}</div>
+    </form>
+  );
+}

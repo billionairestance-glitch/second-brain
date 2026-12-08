@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { HudPanel } from "@/components/hud/HudPanel";
 import { Badge, Drawer, ErrorLine, ExtLink, Loading, PageHead } from "@/components/ui/ui";
-import { ProjectForm } from "@/components/tasks/forms";
+import { ClientForm, ProjectForm } from "@/components/tasks/forms";
 import { PreCallBrief } from "@/components/clients/Brief";
 import { useBrain } from "@/lib/brain/BrainProvider";
 import { sb } from "@/lib/supabase";
@@ -27,16 +27,20 @@ function Clients() {
   const clients = useClients();
   const projects = useProjects();
   const c = id ? clients.data?.find((x) => x.id === id) : null;
+  const { pushToast, dataChanged } = useBrain();
+  const router = useRouter();
+  const [adding, setAdding] = useState(false);
   return (
     <main className="page">
       <PageHead kicker="Relationships" title={c ? c.name : "Clients"}>
         {id && <Link className="hud-btn" href="/clients/">◂ All clients</Link>}
+        {!id && <button className="hud-btn pri" onClick={() => setAdding(true)}>+ Add client</button>}
       </PageHead>
       <ErrorLine>{clients.error}</ErrorLine>
       {clients.loading && <Loading />}
       {!id && clients.data && (
         <HudPanel title="Clients" readout={`${clients.data.length}`}>
-          {clients.data.length === 0 && <p className="empty">No clients yet. They&apos;re created when you record a note with a client name.</p>}
+          {clients.data.length === 0 && <p className="empty">No clients yet. Use “+ Add client”, or record a note with a client name.</p>}
           <div className="list">
             {clients.data.map((x) => {
               const np = projects.data?.filter((p) => p.client_id === x.id).length ?? 0;
@@ -53,6 +57,12 @@ function Clients() {
       )}
       {id && clients.data && !c && <p className="empty">Client not found.</p>}
       {c && <ClientDetail c={c} clients={clients.data ?? []} />}
+      <Drawer open={adding} onClose={() => setAdding(false)} title="Add client">
+        {adding && (
+          <ClientForm clients={clients.data ?? []}
+            onDone={(newId, name) => { setAdding(false); pushToast({ level: "info", title: `Client added: ${name}` }); dataChanged(); router.push(`/clients/?id=${newId}`); }} />
+        )}
+      </Drawer>
     </main>
   );
 }
