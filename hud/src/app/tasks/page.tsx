@@ -25,10 +25,10 @@ export default function TasksPage() {
   const projects = useProjects();
   const tasks = useTasks();
   const { pushToast, dataChanged } = useBrain();
-  const [view, setView] = useState<"board" | "list">("board");
+  const [view, setView] = useState<"board" | "list" | "archived" | "finished">("board");
   // ?project=<id> (from a client's project list) preselects the project filter. Pages only render after the
   // client-side auth check, so reading location here never mismatches the static HTML.
-  const [f, setF] = useState(() => ({ client: "", project: new URLSearchParams(window.location.search).get("project") ?? "", done: false }));
+  const [f, setF] = useState(() => ({ client: "", project: new URLSearchParams(window.location.search).get("project") ?? "" }));
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const others = useLoad(async () => must(await sb().from("v_open_action_items").select("*").eq("is_mine", false).limit(100)), []);
 
@@ -40,9 +40,11 @@ export default function TasksPage() {
   const done = (msg: string) => { pushToast({ level: "info", title: msg }); setDrawer(null); dataChanged(); };
   const all = tasks.data ?? [];
   const list = all.filter((t) => (!f.client || t.client_id === f.client) && (!f.project || t.project_id === f.project));
-  const archivedCount = list.filter(isArchived).length;
-  const shown = f.done ? list : list.filter((t) => !isArchived(t));
-  const activeProjects = (projects.data ?? []).filter((p) => (f.done || p.status !== "done") && (!f.client || p.client_id === f.client) && (!f.project || p.id === f.project));
+  const archived = list.filter(isArchived).sort((a, b) => (b.completed_at ?? "").localeCompare(a.completed_at ?? ""));
+  const shown = list.filter((t) => !isArchived(t));
+  const inScope = (projects.data ?? []).filter((p) => (!f.client || p.client_id === f.client) && (!f.project || p.id === f.project));
+  const activeProjects = inScope.filter((p) => p.status !== "done");
+  const finishedProjects = inScope.filter((p) => p.status === "done").sort((a, b) => (b.end_date ?? b.updated_at).localeCompare(a.end_date ?? a.updated_at));
 
   async function move(id: string, status: string, position: number | null) {
     const { error } = await sb().rpc("set_task_status", { p_task_id: id, p_status: status, p_position: position ?? undefined });
@@ -60,13 +62,13 @@ export default function TasksPage() {
         </PageHead>
 
         <div className="filters" role="group" aria-label="Task filters">
-          <Seg label="Task view" value={view} options={[["board", "Board"], ["list", "List"]]} onChange={setView} />
+          <Seg label="Task view" value={view} onChange={setView}
+            options={[["board", "Board"], ["list", "List"], ["archived", `Archived tasks ${archived.length}`], ["finished", `Finished projects ${finishedProjects.length}`]]} />
           <select aria-label="Client filter" value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })}><option value="">All clients</option>{ctx.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <select aria-label="Project filter" value={f.project} onChange={(e) => setF({ ...f, project: e.target.value })}><option value="">All projects</option>{ctx.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-          <label className="inline check" title="Done tasks move to the archive 7 days after they were completed"><input type="checkbox" className="chk" checked={f.done} onChange={(e) => setF({ ...f, done: e.target.checked })} /> Show archived ({archivedCount})</label>
         </div>
 
-        {activeProjects.length > 0 && (
+        {(view === "board" || view === "list") && activeProjects.length > 0 && (
           <HudPanel title="Projects" readout={`${activeProjects.length}`}>
             <div className="projects">
               {activeProjects.map((p) => {
@@ -85,13 +87,57 @@ export default function TasksPage() {
           </HudPanel>
         )}
 
-        <HudPanel title={view === "board" ? "Board" : "List"} readout={`${shown.filter((t) => t.status !== "done").length} open`}>
-          <ErrorLine>{tasks.error}</ErrorLine>
-          {tasks.loading && <Loading />}
-          {tasks.data && (view === "board"
-            ? <Board tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />
-            : <TaskList tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />)}
-        </HudPanel>
+        {(view === "board" || view === "list") && (
+          <HudPanel title={view === "board" ? "Board" : "List"} readout={`${shown.filter((t) => t.status !== "done").length} open`}>
+            <ErrorLine>{tasks.error}</ErrorLine>
+            {tasks.loading && <Loading />}
+            {tasks.data && (view === "board"
+              ? <Board tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />
+              : <TaskList tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />)}
+          </HudPanel>
+        )}
+
+        {view === "archived" && (
+          <HudPanel title="Archived tasks" readout={`${archived.length}`}>
+            <p className="muted small" style={{ margin: "0 0 6px" }}>Done tasks move here 7 days after they were completed. Reopen one to put it back on the board.</p>
+            <ErrorLine>{tasks.error}</ErrorLine>
+            {tasks.loading && <Loading />}
+            {tasks.data && archived.length === 0 && <p className="empty">No archived tasks{f.client || f.project ? " for this filter" : ""}.</p>}
+            <div className="list">
+              {archived.map((t) => (
+                <div key={t.id} className="row-item">
+                  <button className="title" onClick={() => setDrawer({ kind: "task", task: t, defaults: {} })}>{t.title}</button>
+                  <span className="meta"><span>completed {t.completed_at ? fmtDate(t.completed_at.slice(0, 10)) : "(date unknown)"}</span>
+                    <Badge>{nameOf(ctx.clients, t.client_id)}</Badge><Badge kind="neutral">{nameOf(ctx.projects, t.project_id)}</Badge>{t.source === "call" && <Badge kind="neutral">from call</Badge>}</span>
+                  <span className="actions"><button className="hud-btn" onClick={() => move(t.id, "todo", null)}>Reopen</button></span>
+                </div>
+              ))}
+            </div>
+          </HudPanel>
+        )}
+
+        {view === "finished" && (
+          <HudPanel title="Finished projects" readout={`${finishedProjects.length}`}>
+            <p className="muted small" style={{ margin: "0 0 6px" }}>Projects marked done. They no longer appear on the Deck timeline. Open one to see its tasks or reopen it.</p>
+            <ErrorLine>{projects.error}</ErrorLine>
+            {projects.data && finishedProjects.length === 0 && <p className="empty">No finished projects{f.client || f.project ? " for this filter" : ""}.</p>}
+            <div className="projects">
+              {finishedProjects.map((p) => {
+                const pt = all.filter((t) => t.project_id === p.id);
+                const d = pt.filter((t) => t.status === "done").length;
+                return (
+                  <button key={p.id} className="project" onClick={() => setDrawer({ kind: "panel", id: p.id })}>
+                    <span className="title">{p.name}</span>
+                    <span className="meta"><Badge>{nameOf(ctx.clients, p.client_id)}</Badge><Badge kind="ok">done</Badge>
+                      {(p.start_date || p.end_date) && <span>{fmtDate(p.start_date) || "…"} → {fmtDate(p.end_date) || "…"}</span>}</span>
+                    <span className="meta">{d} of {pt.length} task(s) done</span>
+                    <span className="bar"><span style={{ width: `${pt.length ? Math.round((d / pt.length) * 100) : 0}%` }} /></span>
+                  </button>
+                );
+              })}
+            </div>
+          </HudPanel>
+        )}
 
         {(others.data?.length ?? 0) > 0 && (
           <details className="hud-panel others">
