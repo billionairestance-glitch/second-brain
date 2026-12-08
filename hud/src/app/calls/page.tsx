@@ -205,7 +205,7 @@ function CallsList() {
             <div key={n.id} className="row-item">
               <button className="title" onClick={() => openNote(n.id)}>{n.title}</button>
               <span className="meta">
-                <span>{fmtDate(n.sources?.occurred_at ?? n.note_date)}</span>
+                <span>{fmtDate(n.note_date)}</span>
                 <Badge kind="neutral">{n.calls?.length ? "recorded call" : typeLabel(n.sources.type)}</Badge>
                 <Badge>{nameOf(clients.data, n.client_id)}</Badge>
                 <ExtLink url={n.sources?.url}>{n.calls?.length ? "▶ Recording" : "Open source ↗"}</ExtLink>

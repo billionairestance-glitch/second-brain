@@ -17,6 +17,8 @@ type DrawerState =
   | null;
 
 const weekAgo = () => Date.now() - 7 * 86400e3;
+/** Done tasks move to the archive 7 days after completion (no completion date = archived). Nothing is deleted. */
+const isArchived = (t: Task) => t.status === "done" && (!t.completed_at || new Date(t.completed_at).getTime() <= weekAgo());
 
 export default function TasksPage() {
   const clients = useClients();
@@ -30,12 +32,16 @@ export default function TasksPage() {
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const others = useLoad(async () => must(await sb().from("v_open_action_items").select("*").eq("is_mine", false).limit(100)), []);
 
+  async function addAlias(name: string) {
+    const r = await saveAlias(name);
+    pushToast(r ? { level: "error", title: "Not saved", body: r } : { level: "info", title: `“${name.trim()}” now counts as you` });
+    if (!r) dataChanged();
+  }
   const done = (msg: string) => { pushToast({ level: "info", title: msg }); setDrawer(null); dataChanged(); };
   const all = tasks.data ?? [];
   const list = all.filter((t) => (!f.client || t.client_id === f.client) && (!f.project || t.project_id === f.project));
-  const shown = view === "board"
-    ? (f.done ? list : list.filter((t) => t.status !== "done" || (t.completed_at && new Date(t.completed_at).getTime() > weekAgo())))
-    : (f.done ? list : list.filter((t) => t.status !== "done"));
+  const archivedCount = list.filter(isArchived).length;
+  const shown = f.done ? list : list.filter((t) => !isArchived(t));
   const activeProjects = (projects.data ?? []).filter((p) => (f.done || p.status !== "done") && (!f.client || p.client_id === f.client) && (!f.project || p.id === f.project));
 
   async function move(id: string, status: string, position: number | null) {
@@ -57,11 +63,11 @@ export default function TasksPage() {
           <Seg label="Task view" value={view} options={[["board", "Board"], ["list", "List"]]} onChange={setView} />
           <select aria-label="Client filter" value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })}><option value="">All clients</option>{ctx.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <select aria-label="Project filter" value={f.project} onChange={(e) => setF({ ...f, project: e.target.value })}><option value="">All projects</option>{ctx.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-          <label className="inline check"><input type="checkbox" className="chk" checked={f.done} onChange={(e) => setF({ ...f, done: e.target.checked })} /> Show done</label>
+          <label className="inline check" title="Done tasks move to the archive 7 days after they were completed"><input type="checkbox" className="chk" checked={f.done} onChange={(e) => setF({ ...f, done: e.target.checked })} /> Show archived ({archivedCount})</label>
         </div>
 
         {activeProjects.length > 0 && (
-          <HudPanel title="PROJECTS" readout={`${activeProjects.length}`}>
+          <HudPanel title="Projects" readout={`${activeProjects.length}`}>
             <div className="projects">
               {activeProjects.map((p) => {
                 const pt = all.filter((t) => t.project_id === p.id);
@@ -79,13 +85,15 @@ export default function TasksPage() {
           </HudPanel>
         )}
 
-        <HudPanel title={view === "board" ? "BOARD" : "LIST"} readout={`${shown.filter((t) => t.status !== "done").length} OPEN`}>
+        <HudPanel title={view === "board" ? "Board" : "List"} readout={`${shown.filter((t) => t.status !== "done").length} open`}>
           <ErrorLine>{tasks.error}</ErrorLine>
           {tasks.loading && <Loading />}
           {tasks.data && (view === "board"
             ? <Board tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />
             : <TaskList tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />)}
         </HudPanel>
+
+        <Aliases />
 
         {(others.data?.length ?? 0) > 0 && (
           <details className="hud-panel others">
@@ -96,6 +104,7 @@ export default function TasksPage() {
                   <span>{a.text}</span>
                   <span className="meta">
                     {a.owner && <span>{a.owner}</span>}
+                    {a.owner && <button className="linkish" onClick={() => void addAlias(a.owner!)} title={`Count "${a.owner}" as you on action items`}>This is me</button>}
                     {a.due_date ? <Badge kind={a.overdue ? "bad" : "warn"}>due {fmtDate(a.due_date)}</Badge> : a.due_raw ? <Badge kind="neutral">{a.due_raw}</Badge> : null}
                     <Badge>{a.client_name}</Badge>
                     {a.note_title && a.note_id && <NoteLink id={a.note_id}>{a.note_title}</NoteLink>}
@@ -209,12 +218,22 @@ function TaskList({ tasks, ctx, open, move }: { tasks: Task[]; ctx: Ctx; open: (
 function ProjectPanel({ id, tasks, ctx, setDrawer, move }: { id: string; tasks: Task[]; ctx: { clients: Ctx["clients"]; projects: Project[] }; setDrawer: (d: DrawerState) => void; move: (id: string, s: string, p: number | null) => void }) {
   const { pushToast, dataChanged } = useBrain();
   const [link, setLink] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
   const p = ctx.projects.find((x) => x.id === id);
   if (!p) return <p className="empty">Project not found.</p>;
-  const pt = tasks.filter((t) => t.project_id === id)
+  const all = tasks.filter((t) => t.project_id === id);
+  const archived = all.filter(isArchived).length;
+  const pt = all.filter((t) => showArchived || !isArchived(t))
     .sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
   const unlinked = tasks.filter((t) => !t.project_id && t.status !== "done");
-  const d = pt.filter((t) => t.status === "done").length;
+  const d = all.filter((t) => t.status === "done").length;
+
+  async function setProjectStatus(status: "done" | "active") {
+    const { error } = await sb().from("projects").update({ status }).eq("id", p!.id);
+    if (error) return pushToast({ level: "error", title: "Project not updated", body: error.message });
+    pushToast({ level: "info", title: status === "done" ? "Project marked done" : "Project reopened" });
+    dataChanged();
+  }
 
   async function linkTask() {
     const t = unlinked.find((x) => x.id === link);
@@ -238,10 +257,14 @@ function ProjectPanel({ id, tasks, ctx, setDrawer, move }: { id: string; tasks: 
       {p.description && <p className="muted">{p.description}</p>}
       <div className="frow">
         <button className="hud-btn" onClick={() => setDrawer({ kind: "project", project: p, clientId: p.client_id })}>Edit project</button>
+        {p.status === "done"
+          ? <button className="hud-btn" onClick={() => void setProjectStatus("active")}>Reopen project</button>
+          : <button className="hud-btn" onClick={() => void setProjectStatus("done")}>Mark project done</button>}
         <button className="hud-btn pri" onClick={() => setDrawer({ kind: "task", task: null, defaults: { project_id: p.id, client_id: p.client_id } })}>+ Add task</button>
       </div>
-      <div className="meta">{d} of {pt.length} task(s) done</div>
-      <span className="bar"><span style={{ width: `${pt.length ? Math.round((d / pt.length) * 100) : 0}%` }} /></span>
+      <div className="meta">{d} of {all.length} task(s) done
+        {archived > 0 && <button className="linkish" onClick={() => setShowArchived((x) => !x)}>{showArchived ? "Hide" : "Show"} {archived} archived</button>}</div>
+      <span className="bar"><span style={{ width: `${all.length ? Math.round((d / all.length) * 100) : 0}%` }} /></span>
       <div className="list">
         {pt.length === 0 && <p className="empty">No tasks linked yet.</p>}
         {pt.map((t) => (
@@ -263,5 +286,55 @@ function ProjectPanel({ id, tasks, ctx, setDrawer, move }: { id: string; tasks: 
         <button className="hud-btn" onClick={() => void linkTask()}>Link</button>
       </div>
     </div>
+  );
+}
+
+/** Adds a name that means "me" on action items (owner_aliases has no owner default, so owner_id comes from the session). Returns an error message or null. */
+async function saveAlias(name: string): Promise<string | null> {
+  const alias = name.trim();
+  if (!alias) return "Type a name first";
+  const { data } = await sb().auth.getSession();
+  const uid = data.session?.user.id;
+  if (!uid) return "Not signed in";
+  const have = await sb().from("owner_aliases").select("alias");
+  if (have.error) return have.error.message;
+  if (have.data.some((a) => a.alias.trim().toLowerCase() === alias.toLowerCase())) return `“${alias}” is already on the list`;
+  const { error } = await sb().from("owner_aliases").insert({ owner_id: uid, alias });
+  return error?.message ?? null;
+}
+
+/** Names that count as you when a call's action item names its owner (decides "mine" vs "owned by others"). */
+function Aliases() {
+  const { pushToast, dataChanged } = useBrain();
+  const [v, setV] = useState("");
+  const q = useLoad(async () => must(await sb().from("owner_aliases").select("id, alias").order("alias")), []);
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    const r = await saveAlias(v);
+    if (r) return pushToast({ level: "warn", title: "Not added", body: r });
+    pushToast({ level: "info", title: `“${v.trim()}” now counts as you` });
+    setV("");
+    dataChanged();
+  }
+  async function remove(id: string, alias: string) {
+    if (!confirm(`Stop counting “${alias}” as you? Action items owned by “${alias}” will move to “owned by others”.`)) return;
+    const { error } = await sb().from("owner_aliases").delete().eq("id", id);
+    if (error) return pushToast({ level: "error", title: "Not removed", body: error.message });
+    pushToast({ level: "info", title: `“${alias}” removed` });
+    dataChanged();
+  }
+  return (
+    <details className="hud-panel others">
+      <summary className="micro">Names that mean you ({q.data?.length ?? "…"})</summary>
+      <p className="muted small">When an action item&apos;s owner matches one of these names, it counts as yours.</p>
+      <ErrorLine>{q.error}</ErrorLine>
+      <div className="tagrow">
+        {q.data?.map((a) => <button key={a.id} type="button" className="badge" onClick={() => void remove(a.id, a.alias)} aria-label={`Remove ${a.alias}`}>{a.alias} ×</button>)}
+      </div>
+      <form className="frow" onSubmit={add} style={{ marginTop: 8 }}>
+        <input aria-label="New name" value={v} onChange={(e) => setV(e.target.value)} placeholder="e.g. Aleksa" maxLength={120} />
+        <button className="hud-btn" disabled={!v.trim()}>Add name</button>
+      </form>
+    </details>
   );
 }

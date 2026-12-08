@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import { HudPanel } from "@/components/hud/HudPanel";
 import { Badge, Drawer, ErrorLine, ExtLink, Loading, PageHead } from "@/components/ui/ui";
 import { ClientForm, ProjectForm } from "@/components/tasks/forms";
@@ -110,6 +110,8 @@ function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
         </div>
       </HudPanel>
 
+      <AppliedFrameworks c={c} />
+
       <HudPanel title="Timeline" readout={timeline.data ? `${timeline.data.length}` : undefined}>
         <ErrorLine>{timeline.error}</ErrorLine>
         {timeline.loading && <Loading />}
@@ -142,4 +144,66 @@ function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
 /** Up to two initials from a real client name. */
 function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
+}
+
+type Applied = { framework_id: string; applied_at: string; notes: string | null; frameworks: { name: string; note_id: string | null } | null };
+
+/** Frameworks used with this client (client_frameworks). Feeds the Library's usage counts and the client timeline. */
+function AppliedFrameworks({ c }: { c: Client }) {
+  const { pushToast, dataChanged, openNote } = useBrain();
+  const [open, setOpen] = useState(false);
+  const q = useLoad(async () => must(await sb().from("client_frameworks").select("framework_id, applied_at, notes, frameworks(name, note_id)")
+    .eq("client_id", c.id).order("applied_at", { ascending: false })) as unknown as Applied[], [c.id]);
+  const fws = useLoad(async () => must(await sb().from("frameworks").select("id, name").order("name")), []);
+  return (
+    <HudPanel title="Frameworks applied" readout={<button className="hud-btn" onClick={() => setOpen(true)} disabled={!fws.data?.length}>+ Apply framework</button>}>
+      <ErrorLine>{q.error}</ErrorLine>
+      {fws.data?.length === 0 && <p className="empty">No frameworks in the Library yet. Add one there first.</p>}
+      {q.data?.length === 0 && !!fws.data?.length && <p className="empty">No frameworks applied to this client yet.</p>}
+      <div className="list">
+        {q.data?.map((a) => (
+          <div key={a.framework_id} className="row-item">
+            <button className="title" onClick={() => a.frameworks?.note_id && openNote(a.frameworks.note_id)}>{a.frameworks?.name}</button>
+            <span className="meta"><span>applied {fmtDate(a.applied_at)}</span></span>
+            {a.notes && <span className="excerpt clamp">{a.notes}</span>}
+          </div>
+        ))}
+      </div>
+      <Drawer open={open} onClose={() => setOpen(false)} title="Apply framework">
+        {open && <ApplyFrameworkForm c={c} frameworks={fws.data ?? []} applied={q.data ?? []}
+          onDone={(name) => { setOpen(false); pushToast({ level: "info", title: `${name} applied to ${c.name}` }); dataChanged(); }} />}
+      </Drawer>
+    </HudPanel>
+  );
+}
+
+function ApplyFrameworkForm({ c, frameworks, applied, onDone }: { c: Client; frameworks: { id: string; name: string }[]; applied: Applied[]; onDone: (name: string) => void }) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Belgrade" }).format(new Date());
+  const [v, setV] = useState({ fw: "", date: today, notes: "" });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const again = applied.find((a) => a.framework_id === v.fw);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      must(await sb().from("client_frameworks").upsert({ client_id: c.id, framework_id: v.fw, applied_at: v.date, notes: v.notes.trim() || null }, { onConflict: "client_id,framework_id" }).select("framework_id"));
+      onDone(frameworks.find((f) => f.id === v.fw)?.name ?? "Framework");
+    } catch (err) {
+      setBusy(false);
+      setMsg(err instanceof Error ? err.message : String(err));
+    }
+  }
+  return (
+    <form className="stack form" onSubmit={submit}>
+      <label className="field"><span className="micro">Framework</span>
+        <select required value={v.fw} onChange={(e) => setV({ ...v, fw: e.target.value })} autoFocus><option value="">Choose a framework…</option>{frameworks.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
+      </label>
+      {again && <p className="notice">Already applied on {fmtDate(again.applied_at)}. Saving updates that date and note.</p>}
+      <label className="field"><span className="micro">Applied on</span><input type="date" required value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></label>
+      <label className="field"><span className="micro">Note (optional)</span><textarea rows={3} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} placeholder="How it was used, outcome…" /></label>
+      <div className="frow"><button className="hud-btn pri" disabled={busy || !v.fw}>{busy ? "Saving…" : "Apply framework"}</button>{msg && <span className="c-err">{msg}</span>}</div>
+    </form>
+  );
 }

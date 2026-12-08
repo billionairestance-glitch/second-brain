@@ -40,7 +40,7 @@ export function Attention() {
   }
 
   return (
-    <HudPanel title="NEEDS ATTENTION" readout={q.data ? <span aria-live="polite">{q.data.length}</span> : undefined}>
+    <HudPanel title="Needs attention" readout={q.data ? <span aria-live="polite">{q.data.length}</span> : undefined}>
       <ErrorLine>{q.error}</ErrorLine>
       {q.loading && <Loading />}
       {q.data?.length === 0 && <p className="empty">Everything is tagged, indexed and linked.</p>}
@@ -101,7 +101,7 @@ function Row({ n, clients, reloadClients, settle }: { n: AttentionRow; clients: 
       </span>
       {INDEX_REASONS.some(has) && <span className="muted small">Indexing runs automatically every few minutes; this clears by itself.</span>}
       {has("very_short") && <span className="muted small">Under 200 characters, so search has little to match. Capture a fuller note, or dismiss.</span>}
-      {open === "client" && <ClientPicker clients={clients} busy={busy} onPick={(pick) => run(async () => {
+      {open === "client" && <ClientPicker noteId={n.note_id} title={n.title} clients={clients} busy={busy} onPick={(pick) => run(async () => {
         const id = pick.id ?? await ensureClient(pick.name!, clients);
         if (!pick.id) reloadClients();
         await assignClient(n.note_id, id);
@@ -117,16 +117,69 @@ function Row({ n, clients, reloadClients, settle }: { n: AttentionRow; clients: 
   );
 }
 
-function ClientPicker({ clients, busy, onPick }: { clients: Client[]; busy: boolean; onPick: (p: { id?: string; name?: string }) => void }) {
+type Att = { name?: string; email?: string; role?: string };
+const PUBLIC_DOMAINS = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "me.com", "proton.me", "protonmail.com", "aol.com", "gmx.com", "mail.com", "example.invalid"]);
+const domainOf = (e?: string) => (e?.split("@")[1] ?? "").trim().toLowerCase();
+const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Suggests a client for a call from real data only: (1) the same external email on a call that has a client,
+ * (2) the same company email domain (personal domains like gmail.com ignored), (3) a client's name or company in the
+ * title or an attendee's name/role. Failing those, it offers a new client named after the first external attendee.
+ */
+function useClientSuggestion(noteId: string, title: string, clients: Client[]) {
+  return useLoad(async () => {
+    const mine = must(await sb().from("calls").select("attendees").eq("note_id", noteId).maybeSingle()) as { attendees: Att[] } | null;
+    const ext = (mine?.attendees ?? []).filter((a) => (a.role ?? "").toLowerCase() !== "internal" && (a.role ?? "").toLowerCase() !== "consultant");
+    if (!ext.length && !title) return null;
+    const known = must(await sb().from("calls").select("client_id, attendees").not("client_id", "is", null)) as { client_id: string; attendees: Att[] }[];
+    const name = (id: string) => clients.find((c) => c.id === id)?.name;
+    for (const a of ext) {
+      const em = a.email?.trim().toLowerCase();
+      const hit = em && known.find((k) => k.attendees?.some((x) => x.email?.trim().toLowerCase() === em));
+      if (hit && name(hit.client_id)) return { id: hit.client_id, label: name(hit.client_id)!, why: `${em} was on an earlier call with this client` };
+    }
+    for (const a of ext) {
+      const d = domainOf(a.email);
+      if (!d || PUBLIC_DOMAINS.has(d)) continue;
+      const hit = known.find((k) => k.attendees?.some((x) => domainOf(x.email) === d));
+      if (hit && name(hit.client_id)) return { id: hit.client_id, label: name(hit.client_id)!, why: `same company email domain (${d})` };
+    }
+    const hay = norm([title, ...ext.map((a) => `${a.name ?? ""} ${a.role ?? ""}`)].join(" "));
+    for (const c of clients) {
+      for (const k of [c.name, c.company].filter(Boolean) as string[]) {
+        const n = norm(k).replace(/\b(d o o|doo|llc|ltd|inc|gmbh)\b/g, "").trim();
+        if (n.length >= 3 && hay.includes(n)) return { id: c.id, label: c.name, why: `“${k}” appears in the call title or attendees` };
+      }
+    }
+    const person = ext.find((a) => a.name?.trim())?.name?.trim();
+    return person ? { name: person, label: person, why: "no existing client matches; new client named after the external attendee" } : null;
+  }, [noteId, title, clients.length]);
+}
+
+function ClientPicker({ noteId, title, clients, busy, onPick }: { noteId: string; title: string; clients: Client[]; busy: boolean; onPick: (p: { id?: string; name?: string }) => void }) {
   const [v, setV] = useState("");
   const [name, setName] = useState("");
+  const sug = useClientSuggestion(noteId, title, clients).data;
   function submit(e: FormEvent) {
     e.preventDefault();
     if (v === "__new") { if (name.trim()) onPick({ name: name.trim() }); }
     else if (v) onPick({ id: v });
   }
+  function applySuggestion() {
+    if (!sug) return;
+    if ("id" in sug && sug.id) setV(sug.id);
+    else { setV("__new"); setName(sug.label); }
+  }
   return (
     <form className="frow inline-fix" onSubmit={submit}>
+      {sug && (
+        <span className="meta" style={{ flexBasis: "100%" }}>
+          Suggested: <b>{"id" in sug && sug.id ? sug.label : `new client “${sug.label}”`}</b>
+          <span className="muted small">({sug.why})</span>
+          <button type="button" className="linkish" onClick={applySuggestion}>Use suggestion</button>
+        </span>
+      )}
       <select aria-label="Client" value={v} onChange={(e) => setV(e.target.value)} autoFocus>
         <option value="">Choose a client…</option>
         {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
