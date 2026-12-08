@@ -93,8 +93,6 @@ export default function TasksPage() {
             : <TaskList tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />)}
         </HudPanel>
 
-        <Aliases />
-
         {(others.data?.length ?? 0) > 0 && (
           <details className="hud-panel others">
             <summary className="micro">Action items owned by others ({others.data!.length})</summary>
@@ -301,40 +299,4 @@ async function saveAlias(name: string): Promise<string | null> {
   if (have.data.some((a) => a.alias.trim().toLowerCase() === alias.toLowerCase())) return `“${alias}” is already on the list`;
   const { error } = await sb().from("owner_aliases").insert({ owner_id: uid, alias });
   return error?.message ?? null;
-}
-
-/** Names that count as you when a call's action item names its owner (decides "mine" vs "owned by others"). */
-function Aliases() {
-  const { pushToast, dataChanged } = useBrain();
-  const [v, setV] = useState("");
-  const q = useLoad(async () => must(await sb().from("owner_aliases").select("id, alias").order("alias")), []);
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    const r = await saveAlias(v);
-    if (r) return pushToast({ level: "warn", title: "Not added", body: r });
-    pushToast({ level: "info", title: `“${v.trim()}” now counts as you` });
-    setV("");
-    dataChanged();
-  }
-  async function remove(id: string, alias: string) {
-    if (!confirm(`Stop counting “${alias}” as you? Action items owned by “${alias}” will move to “owned by others”.`)) return;
-    const { error } = await sb().from("owner_aliases").delete().eq("id", id);
-    if (error) return pushToast({ level: "error", title: "Not removed", body: error.message });
-    pushToast({ level: "info", title: `“${alias}” removed` });
-    dataChanged();
-  }
-  return (
-    <details className="hud-panel others">
-      <summary className="micro">Names that mean you ({q.data?.length ?? "…"})</summary>
-      <p className="muted small">When an action item&apos;s owner matches one of these names, it counts as yours.</p>
-      <ErrorLine>{q.error}</ErrorLine>
-      <div className="tagrow">
-        {q.data?.map((a) => <button key={a.id} type="button" className="badge" onClick={() => void remove(a.id, a.alias)} aria-label={`Remove ${a.alias}`}>{a.alias} ×</button>)}
-      </div>
-      <form className="frow" onSubmit={add} style={{ marginTop: 8 }}>
-        <input aria-label="New name" value={v} onChange={(e) => setV(e.target.value)} placeholder="e.g. Aleksa" maxLength={120} />
-        <button className="hud-btn" disabled={!v.trim()}>Add name</button>
-      </form>
-    </details>
-  );
 }
