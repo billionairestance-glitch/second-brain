@@ -125,7 +125,7 @@ const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 /**
  * Suggests a client for a call from real data only: (1) the same external email on a call that has a client,
  * (2) the same company email domain (personal domains like gmail.com ignored), (3) a client's name or company in the
- * title or an attendee's name/role. Failing those, it offers a new client named after the first external attendee.
+ * title or an attendee's name/role. Failing those, on a one-on-one it offers a new client named after the external attendee.
  */
 function useClientSuggestion(noteId: string, title: string, clients: Client[]) {
   return useLoad(async () => {
@@ -152,7 +152,8 @@ function useClientSuggestion(noteId: string, title: string, clients: Client[]) {
         if (n.length >= 3 && hay.includes(n)) return { id: c.id, label: c.name, why: `“${k}” appears in the call title or attendees` };
       }
     }
-    const person = ext.find((a) => a.name?.trim())?.name?.trim();
+    // A new-client name only makes sense for a one-on-one; group calls (several externals) get no guess.
+    const person = ext.length === 1 ? ext[0].name?.trim() : undefined;
     return person ? { name: person, label: person, why: "no existing client matches; new client named after the external attendee" } : null;
   }, [noteId, title, clients.length]);
 }

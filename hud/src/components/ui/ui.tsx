@@ -24,7 +24,7 @@ export function Drawer({ open, onClose, title, children, wide }: { open: boolean
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : "Panel"} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <HudPanel className={`sheet${wide ? " wide" : ""}`} as="aside" title={title} readout={
-        <button ref={ref} className="hud-btn" onClick={onClose} aria-label="Close (Esc)">✕ CLOSE</button>
+        <button ref={ref} className="hud-btn" onClick={onClose} aria-label="Close (Esc)">✕ Close</button>
       }>
         {children}
       </HudPanel>

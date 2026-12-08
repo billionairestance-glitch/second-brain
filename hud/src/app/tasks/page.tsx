@@ -108,7 +108,7 @@ export default function TasksPage() {
                     {a.due_date ? <Badge kind={a.overdue ? "bad" : "warn"}>due {fmtDate(a.due_date)}</Badge> : a.due_raw ? <Badge kind="neutral">{a.due_raw}</Badge> : null}
                     <Badge>{a.client_name}</Badge>
                     {a.note_title && a.note_id && <NoteLink id={a.note_id}>{a.note_title}</NoteLink>}
-                    <ExtLink url={a.source_url}>▶ recording</ExtLink>
+                    <ExtLink url={a.source_url}>▶ Recording</ExtLink>
                   </span>
                 </div>
               ))}
