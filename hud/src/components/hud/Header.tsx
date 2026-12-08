@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { sb } from "@/lib/supabase";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { TZ, useSubsystems } from "@/lib/brain/hooks";
+import { OWNER_NAME, queueOf, TZ, useSubsystems } from "@/lib/brain/hooks";
 import { useLoad } from "@/lib/app/useLoad";
 import { GlobalSearch } from "./GlobalSearch";
 
@@ -61,10 +61,11 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
   const { snap, setCaptureOpen } = useBrain();
   const attention = useAttentionCount();
   const status = useSystemStatus();
+  const openItems = useMemo(() => (snap ? queueOf(snap).items.length : null), [snap]);
   const nav: { label: string; href: string; icon: string; badge?: number | null; warn?: boolean; badgeLabel?: string }[] = [
     { label: "Deck", href: "/", icon: ICON.deck },
     { label: "Calls", href: "/calls/", icon: ICON.calls, badge: attention, warn: true, badgeLabel: "notes need attention" },
-    { label: "Tasks & projects", href: "/tasks/", icon: ICON.tasks, badge: snap?.tasks.length, badgeLabel: "open tasks" },
+    { label: "Tasks & projects", href: "/tasks/", icon: ICON.tasks, badge: openItems, badgeLabel: "open items: your open tasks plus your open action items from calls" },
     { label: "Clients", href: "/clients/", icon: ICON.clients, badge: snap?.clients.length, badgeLabel: "clients" },
     { label: "Library", href: "/library/", icon: ICON.library, badge: snap ? snap.offers.length + snap.frameworks.length : null, badgeLabel: "frameworks and offers" },
     { label: "Ask", href: "/ask/", icon: ICON.ask },
@@ -121,9 +122,7 @@ function useOwner() {
     void sb().auth.getSession().then(({ data }) => {
       const u = data.session?.user;
       if (!alive || !u) return;
-      const m = (u.user_metadata ?? {}) as { full_name?: string; name?: string };
-      const email = u.email ?? "";
-      setWho({ name: m.full_name || m.name || email.split("@")[0] || "Owner", email });
+      setWho({ name: OWNER_NAME, email: u.email ?? "" });
     });
     return () => { alive = false; };
   }, []);

@@ -14,11 +14,11 @@ const DAY = 86_400_000;
 const dayNum = (d: string) => Math.round(Date.parse(`${d}T00:00:00Z`) / DAY);
 const STATUS_COLOR: Record<string, string> = { active: "#3FC8FF", paused: "#FFB547", done: "#3BE38E" };
 
-/** Gantt of every project (projects.start_date → end_date), task progress inside each bar, a line for today. */
+/** Gantt of every project that isn't done (projects.start_date → end_date), task progress inside each bar, a line for today. */
 export function ProjectGantt({ index }: { index?: number }) {
   const q = useLoad(async () => {
     const [p, t] = await Promise.all([
-      sb().from("projects").select("id, name, status, start_date, end_date, clients(name)").order("start_date", { ascending: true, nullsFirst: false }),
+      sb().from("projects").select("id, name, status, start_date, end_date, clients(name)").neq("status", "done").order("start_date", { ascending: true, nullsFirst: false }),
       sb().from("tasks").select("project_id, status").not("project_id", "is", null),
     ]);
     const prog = new Map<string, { n: number; done: number }>();
@@ -58,7 +58,7 @@ export function ProjectGantt({ index }: { index?: number }) {
   return (
     <HudPanel title="PROJECT TIMELINE" readout={q.data ? `${all.length} PROJECT${all.length === 1 ? "" : "S"}` : "—"} index={index} className="gantt-panel">
       <ErrorLine>{q.error}</ErrorLine>
-      {q.data && all.length === 0 && <Empty>No projects yet. Add one on Tasks &amp; projects.</Empty>}
+      {q.data && all.length === 0 && <Empty>No active or paused projects. Finished ones are under Tasks &amp; projects › Finished projects.</Empty>}
       {dated.length > 0 && (
         <div className="gantt" role="table" aria-label="Projects by start and end date">
           <div className="g-row g-head" role="row">

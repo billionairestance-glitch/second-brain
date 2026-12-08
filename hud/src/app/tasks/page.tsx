@@ -17,26 +17,34 @@ type DrawerState =
   | null;
 
 const weekAgo = () => Date.now() - 7 * 86400e3;
+/** Done tasks move to the archive 7 days after completion (no completion date = archived). Nothing is deleted. */
+const isArchived = (t: Task) => t.status === "done" && (!t.completed_at || new Date(t.completed_at).getTime() <= weekAgo());
 
 export default function TasksPage() {
   const clients = useClients();
   const projects = useProjects();
   const tasks = useTasks();
   const { pushToast, dataChanged } = useBrain();
-  const [view, setView] = useState<"board" | "list">("board");
+  const [view, setView] = useState<"board" | "list" | "archived" | "finished">("board");
   // ?project=<id> (from a client's project list) preselects the project filter. Pages only render after the
   // client-side auth check, so reading location here never mismatches the static HTML.
-  const [f, setF] = useState(() => ({ client: "", project: new URLSearchParams(window.location.search).get("project") ?? "", done: false }));
+  const [f, setF] = useState(() => ({ client: "", project: new URLSearchParams(window.location.search).get("project") ?? "" }));
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const others = useLoad(async () => must(await sb().from("v_open_action_items").select("*").eq("is_mine", false).limit(100)), []);
 
+  async function addAlias(name: string) {
+    const r = await saveAlias(name);
+    pushToast(r ? { level: "error", title: "Not saved", body: r } : { level: "info", title: `“${name.trim()}” now counts as you` });
+    if (!r) dataChanged();
+  }
   const done = (msg: string) => { pushToast({ level: "info", title: msg }); setDrawer(null); dataChanged(); };
   const all = tasks.data ?? [];
   const list = all.filter((t) => (!f.client || t.client_id === f.client) && (!f.project || t.project_id === f.project));
-  const shown = view === "board"
-    ? (f.done ? list : list.filter((t) => t.status !== "done" || (t.completed_at && new Date(t.completed_at).getTime() > weekAgo())))
-    : (f.done ? list : list.filter((t) => t.status !== "done"));
-  const activeProjects = (projects.data ?? []).filter((p) => (f.done || p.status !== "done") && (!f.client || p.client_id === f.client) && (!f.project || p.id === f.project));
+  const archived = list.filter(isArchived).sort((a, b) => (b.completed_at ?? "").localeCompare(a.completed_at ?? ""));
+  const shown = list.filter((t) => !isArchived(t));
+  const inScope = (projects.data ?? []).filter((p) => (!f.client || p.client_id === f.client) && (!f.project || p.id === f.project));
+  const activeProjects = inScope.filter((p) => p.status !== "done");
+  const finishedProjects = inScope.filter((p) => p.status === "done").sort((a, b) => (b.end_date ?? b.updated_at).localeCompare(a.end_date ?? a.updated_at));
 
   async function move(id: string, status: string, position: number | null) {
     const { error } = await sb().rpc("set_task_status", { p_task_id: id, p_status: status, p_position: position ?? undefined });
@@ -49,19 +57,19 @@ export default function TasksPage() {
     <>
       <main className="page">
         <PageHead kicker="Work" title="Tasks & projects">
-          <button className="hud-btn" onClick={() => setDrawer({ kind: "project", project: null, clientId: f.client || null })}>+ NEW PROJECT</button>
-          <button className="hud-btn on" onClick={() => setDrawer({ kind: "task", task: null, defaults: { client_id: f.client || null, project_id: f.project || null } })}>+ NEW TASK</button>
+          <button className="hud-btn" onClick={() => setDrawer({ kind: "project", project: null, clientId: f.client || null })}>+ New project</button>
+          <button className="hud-btn pri" onClick={() => setDrawer({ kind: "task", task: null, defaults: { client_id: f.client || null, project_id: f.project || null } })}>+ New task</button>
         </PageHead>
 
         <div className="filters" role="group" aria-label="Task filters">
-          <Seg label="Task view" value={view} options={[["board", "Board"], ["list", "List"]]} onChange={setView} />
+          <Seg label="Task view" value={view} onChange={setView}
+            options={[["board", "Board"], ["list", "List"], ["archived", `Archived tasks ${archived.length}`], ["finished", `Finished projects ${finishedProjects.length}`]]} />
           <select aria-label="Client filter" value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })}><option value="">All clients</option>{ctx.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <select aria-label="Project filter" value={f.project} onChange={(e) => setF({ ...f, project: e.target.value })}><option value="">All projects</option>{ctx.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-          <label className="inline check"><input type="checkbox" className="chk" checked={f.done} onChange={(e) => setF({ ...f, done: e.target.checked })} /> Show done</label>
         </div>
 
-        {activeProjects.length > 0 && (
-          <HudPanel title="PROJECTS" readout={`${activeProjects.length}`}>
+        {(view === "board" || view === "list") && activeProjects.length > 0 && (
+          <HudPanel title="Projects" readout={`${activeProjects.length}`}>
             <div className="projects">
               {activeProjects.map((p) => {
                 const pt = all.filter((t) => t.project_id === p.id);
@@ -79,13 +87,57 @@ export default function TasksPage() {
           </HudPanel>
         )}
 
-        <HudPanel title={view === "board" ? "BOARD" : "LIST"} readout={`${shown.filter((t) => t.status !== "done").length} OPEN`}>
-          <ErrorLine>{tasks.error}</ErrorLine>
-          {tasks.loading && <Loading />}
-          {tasks.data && (view === "board"
-            ? <Board tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />
-            : <TaskList tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />)}
-        </HudPanel>
+        {(view === "board" || view === "list") && (
+          <HudPanel title={view === "board" ? "Board" : "List"} readout={`${shown.filter((t) => t.status !== "done").length} open`}>
+            <ErrorLine>{tasks.error}</ErrorLine>
+            {tasks.loading && <Loading />}
+            {tasks.data && (view === "board"
+              ? <Board tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />
+              : <TaskList tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />)}
+          </HudPanel>
+        )}
+
+        {view === "archived" && (
+          <HudPanel title="Archived tasks" readout={`${archived.length}`}>
+            <p className="muted small" style={{ margin: "0 0 6px" }}>Done tasks move here 7 days after they were completed. Reopen one to put it back on the board.</p>
+            <ErrorLine>{tasks.error}</ErrorLine>
+            {tasks.loading && <Loading />}
+            {tasks.data && archived.length === 0 && <p className="empty">No archived tasks{f.client || f.project ? " for this filter" : ""}.</p>}
+            <div className="list">
+              {archived.map((t) => (
+                <div key={t.id} className="row-item">
+                  <button className="title" onClick={() => setDrawer({ kind: "task", task: t, defaults: {} })}>{t.title}</button>
+                  <span className="meta"><span>completed {t.completed_at ? fmtDate(t.completed_at.slice(0, 10)) : "(date unknown)"}</span>
+                    <Badge>{nameOf(ctx.clients, t.client_id)}</Badge><Badge kind="neutral">{nameOf(ctx.projects, t.project_id)}</Badge>{t.source === "call" && <Badge kind="neutral">from call</Badge>}</span>
+                  <span className="actions"><button className="hud-btn" onClick={() => move(t.id, "todo", null)}>Reopen</button></span>
+                </div>
+              ))}
+            </div>
+          </HudPanel>
+        )}
+
+        {view === "finished" && (
+          <HudPanel title="Finished projects" readout={`${finishedProjects.length}`}>
+            <p className="muted small" style={{ margin: "0 0 6px" }}>Projects marked done. They no longer appear on the Deck timeline. Open one to see its tasks or reopen it.</p>
+            <ErrorLine>{projects.error}</ErrorLine>
+            {projects.data && finishedProjects.length === 0 && <p className="empty">No finished projects{f.client || f.project ? " for this filter" : ""}.</p>}
+            <div className="projects">
+              {finishedProjects.map((p) => {
+                const pt = all.filter((t) => t.project_id === p.id);
+                const d = pt.filter((t) => t.status === "done").length;
+                return (
+                  <button key={p.id} className="project" onClick={() => setDrawer({ kind: "panel", id: p.id })}>
+                    <span className="title">{p.name}</span>
+                    <span className="meta"><Badge>{nameOf(ctx.clients, p.client_id)}</Badge><Badge kind="ok">done</Badge>
+                      {(p.start_date || p.end_date) && <span>{fmtDate(p.start_date) || "…"} → {fmtDate(p.end_date) || "…"}</span>}</span>
+                    <span className="meta">{d} of {pt.length} task(s) done</span>
+                    <span className="bar"><span style={{ width: `${pt.length ? Math.round((d / pt.length) * 100) : 0}%` }} /></span>
+                  </button>
+                );
+              })}
+            </div>
+          </HudPanel>
+        )}
 
         {(others.data?.length ?? 0) > 0 && (
           <details className="hud-panel others">
@@ -96,10 +148,11 @@ export default function TasksPage() {
                   <span>{a.text}</span>
                   <span className="meta">
                     {a.owner && <span>{a.owner}</span>}
+                    {a.owner && <button className="linkish" onClick={() => void addAlias(a.owner!)} title={`Count "${a.owner}" as you on action items`}>This is me</button>}
                     {a.due_date ? <Badge kind={a.overdue ? "bad" : "warn"}>due {fmtDate(a.due_date)}</Badge> : a.due_raw ? <Badge kind="neutral">{a.due_raw}</Badge> : null}
                     <Badge>{a.client_name}</Badge>
                     {a.note_title && a.note_id && <NoteLink id={a.note_id}>{a.note_title}</NoteLink>}
-                    <ExtLink url={a.source_url}>▶ recording</ExtLink>
+                    <ExtLink url={a.source_url}>▶ Recording</ExtLink>
                   </span>
                 </div>
               ))}
@@ -209,12 +262,22 @@ function TaskList({ tasks, ctx, open, move }: { tasks: Task[]; ctx: Ctx; open: (
 function ProjectPanel({ id, tasks, ctx, setDrawer, move }: { id: string; tasks: Task[]; ctx: { clients: Ctx["clients"]; projects: Project[] }; setDrawer: (d: DrawerState) => void; move: (id: string, s: string, p: number | null) => void }) {
   const { pushToast, dataChanged } = useBrain();
   const [link, setLink] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
   const p = ctx.projects.find((x) => x.id === id);
   if (!p) return <p className="empty">Project not found.</p>;
-  const pt = tasks.filter((t) => t.project_id === id)
+  const all = tasks.filter((t) => t.project_id === id);
+  const archived = all.filter(isArchived).length;
+  const pt = all.filter((t) => showArchived || !isArchived(t))
     .sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
   const unlinked = tasks.filter((t) => !t.project_id && t.status !== "done");
-  const d = pt.filter((t) => t.status === "done").length;
+  const d = all.filter((t) => t.status === "done").length;
+
+  async function setProjectStatus(status: "done" | "active") {
+    const { error } = await sb().from("projects").update({ status }).eq("id", p!.id);
+    if (error) return pushToast({ level: "error", title: "Project not updated", body: error.message });
+    pushToast({ level: "info", title: status === "done" ? "Project marked done" : "Project reopened" });
+    dataChanged();
+  }
 
   async function linkTask() {
     const t = unlinked.find((x) => x.id === link);
@@ -238,10 +301,14 @@ function ProjectPanel({ id, tasks, ctx, setDrawer, move }: { id: string; tasks: 
       {p.description && <p className="muted">{p.description}</p>}
       <div className="frow">
         <button className="hud-btn" onClick={() => setDrawer({ kind: "project", project: p, clientId: p.client_id })}>Edit project</button>
-        <button className="hud-btn on" onClick={() => setDrawer({ kind: "task", task: null, defaults: { project_id: p.id, client_id: p.client_id } })}>+ ADD TASK</button>
+        {p.status === "done"
+          ? <button className="hud-btn" onClick={() => void setProjectStatus("active")}>Reopen project</button>
+          : <button className="hud-btn" onClick={() => void setProjectStatus("done")}>Mark project done</button>}
+        <button className="hud-btn pri" onClick={() => setDrawer({ kind: "task", task: null, defaults: { project_id: p.id, client_id: p.client_id } })}>+ Add task</button>
       </div>
-      <div className="meta">{d} of {pt.length} task(s) done</div>
-      <span className="bar"><span style={{ width: `${pt.length ? Math.round((d / pt.length) * 100) : 0}%` }} /></span>
+      <div className="meta">{d} of {all.length} task(s) done
+        {archived > 0 && <button className="linkish" onClick={() => setShowArchived((x) => !x)}>{showArchived ? "Hide" : "Show"} {archived} archived</button>}</div>
+      <span className="bar"><span style={{ width: `${all.length ? Math.round((d / all.length) * 100) : 0}%` }} /></span>
       <div className="list">
         {pt.length === 0 && <p className="empty">No tasks linked yet.</p>}
         {pt.map((t) => (
@@ -264,4 +331,18 @@ function ProjectPanel({ id, tasks, ctx, setDrawer, move }: { id: string; tasks: 
       </div>
     </div>
   );
+}
+
+/** Adds a name that means "me" on action items (owner_aliases has no owner default, so owner_id comes from the session). Returns an error message or null. */
+async function saveAlias(name: string): Promise<string | null> {
+  const alias = name.trim();
+  if (!alias) return "Type a name first";
+  const { data } = await sb().auth.getSession();
+  const uid = data.session?.user.id;
+  if (!uid) return "Not signed in";
+  const have = await sb().from("owner_aliases").select("alias");
+  if (have.error) return have.error.message;
+  if (have.data.some((a) => a.alias.trim().toLowerCase() === alias.toLowerCase())) return `“${alias}” is already on the list`;
+  const { error } = await sb().from("owner_aliases").insert({ owner_id: uid, alias });
+  return error?.message ?? null;
 }

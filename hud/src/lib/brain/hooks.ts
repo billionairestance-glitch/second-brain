@@ -5,6 +5,8 @@ import { useBrain } from "./BrainProvider";
 import type { Attendee, LogRow, Snapshot } from "./snapshot";
 
 export const TZ = "Europe/Belgrade";
+/** How the app addresses its owner (greeting, owner pill). */
+export const OWNER_NAME = "Aleksa";
 /** YYYY-MM-DD in Europe/Belgrade */
 export function localDay(d = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
@@ -92,7 +94,7 @@ export function queueOf(s: Snapshot): { items: QueueItem[]; others: number } {
     const date = a?.call_date ?? call?.call_date ?? null;
     return {
       key: `t:${t.id}`, kind: "task", id: t.id, callId: t.call_id, text: t.title,
-      meta: `${src.toUpperCase()}${date ? " · " + fmtDay(date) : ""}${t.due_date ? " · DUE " + fmtDay(t.due_date) : ""}`,
+      meta: `${src}${date ? " · " + fmtDay(date) : ""}${t.due_date ? " · due " + fmtDay(t.due_date) : ""}`,
       due: t.due_date, overdue: !!t.due_date && t.due_date < today, noteId: a?.note_id ?? callNote?.id ?? null, done: false,
     };
   });
@@ -101,7 +103,7 @@ export function queueOf(s: Snapshot): { items: QueueItem[]; others: number } {
     if (taskKeys.has(`${a.call_id}:${a.action_item_id}`)) continue;
     items.push({
       key: `a:${a.call_id}:${a.action_item_id}`, kind: "action", id: a.action_item_id ?? "", callId: a.call_id, text: a.text ?? "",
-      meta: `${(a.note_title ?? "call").toUpperCase()} · ${fmtDay(a.call_date)}`, due: a.due_date, overdue: !!a.overdue, noteId: a.note_id, done: false,
+      meta: `${a.note_title ?? "Call"} · ${fmtDay(a.call_date)}`, due: a.due_date, overdue: !!a.overdue, noteId: a.note_id, done: false,
     });
   }
   return { items, others: s.actions.filter((a) => a.owner_scope === "others").length };
@@ -138,7 +140,7 @@ export function useMyActions() {
           else n[item.key] = { ...item, done: true };
           return n;
         });
-        pushToast({ level: "error", title: "ACTION NOT SAVED", body: r.error?.message ?? "not found" });
+        pushToast({ level: "error", title: "Action not saved", body: r.error?.message ?? "not found" });
         return;
       }
       void refetch();

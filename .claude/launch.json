@@ -21,13 +21,13 @@
       "runtimeArgs": [
         "-m",
         "http.server",
-        "5173",
+        "5180",
         "--bind",
         "127.0.0.1",
         "--directory",
         "hud/out"
       ],
-      "port": 5173
+      "port": 5180
     }
   ]
 }

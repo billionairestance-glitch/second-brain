@@ -269,7 +269,7 @@ function Home() {
                     {focus.linked.map((p) => <NodeEl key={p.id} {...nodeProps(p)} />)}
                     {focus.items.map((p, k) => <NodeEl key={p.id} {...nodeProps(p)} from={{ x: focus.hub.x, y: focus.hub.y, delay: 0.1 + k * 0.06 }} />)}
                     {focus.more > 0 && <span className="micro" style={{ position: "absolute", right: 16, top: focus.items[0] ? focus.items[0].y - 8 : 0 }}>+{focus.more} MORE</span>}
-                    {focus.items.length === 0 && <p className="empty" style={{ position: "absolute", left: 0, right: 0, top: h * 0.4, textAlign: "center" }}>NO NODES IN THIS SECTOR YET</p>}
+                    {focus.items.length === 0 && <p className="empty" style={{ position: "absolute", left: 0, right: 0, top: h * 0.4, textAlign: "center" }}>Nothing in this sector yet</p>}
                   </motion.div>
                 </AnimatePresence>
                 <NodeEl {...nodeProps(focus.hub)} from={hubPx(idx) ? { ...hubPx(idx)!, delay: 0 } : undefined} />

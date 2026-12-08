@@ -12,7 +12,7 @@ export default function Home() {
     <main>
       {error && (
         <div className="alert" role="alert" style={{ margin: "18px 22px 0" }}>
-          ● MEMORY CORE OFFLINE · {error} <button className="hud-btn" onClick={() => void refetch()} style={{ marginLeft: "auto" }}>Retry</button>
+          ● Can’t load your data · {error} <button className="hud-btn" onClick={() => void refetch()} style={{ marginLeft: "auto" }}>Retry</button>
         </div>
       )}
       <HoloCore />

@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { useMyActions, useNextCall, type QueueItem } from "@/lib/brain/hooks";
+import { localDay, useMyActions, useNextCall, type QueueItem } from "@/lib/brain/hooks";
 import { fmtDateTime, safeUrl } from "@/lib/app/fmt";
 import { useClients } from "@/lib/app/data";
 import { Empty, HudPanel } from "../hud/HudPanel";
 import { Drawer } from "../ui/ui";
 import { ScheduleForm } from "../calls/ScheduleForm";
+import { DIGEST_SCHEDULE, useRunWeeklyReview } from "../calls/weekly";
 import { Icon } from "../hud/Header";
 
 const QC = {
@@ -17,9 +18,10 @@ const QC = {
   review: "M4 7h16v13H4zM9 7V4h6v3",
 };
 
-/** Four shortcuts: the global Capture drawer, the schedule form, Ask, and Calls › Digests (where the weekly review runs). */
+/** Four shortcuts: the global Capture drawer, the schedule form, Ask, and running the weekly review now. */
 export function QuickCommands() {
   const { setCaptureOpen, pushToast, dataChanged } = useBrain();
+  const weekly = useRunWeeklyReview();
   const [sched, setSched] = useState(false);
   const clients = useClients();
   return (
@@ -28,7 +30,7 @@ export function QuickCommands() {
         <button onClick={() => setCaptureOpen(true)} aria-keyshortcuts="c"><Icon d={QC.capture} size={17} />Capture a note</button>
         <button onClick={() => setSched(true)}><Icon d={QC.schedule} size={17} />Schedule a call</button>
         <Link href="/ask/"><Icon d={QC.ask} size={17} />Ask your brain</Link>
-        <Link href="/calls/#digests"><Icon d={QC.review} size={17} />Run weekly review</Link>
+        <button onClick={() => void weekly.run()} disabled={weekly.running} title={DIGEST_SCHEDULE.weekly}><Icon d={QC.review} size={17} />{weekly.running ? "Writing weekly review…" : "Run weekly review"}</button>
       </div>
       <Drawer open={sched} onClose={() => setSched(false)} title="Schedule a call">
         <ScheduleForm call={null} clients={clients.data ?? []} onDone={() => { setSched(false); pushToast({ level: "info", title: "Call saved" }); dataChanged(); }} />
@@ -82,17 +84,20 @@ export function NextCallCard() {
 const byUrgency = (a: QueueItem, b: QueueItem) =>
   Number(b.overdue) - Number(a.overdue) || (a.due ?? "9999-12-31").localeCompare(b.due ?? "9999-12-31");
 
-/** My open tasks + my open action items: overdue first, then by due date. Checkboxes persist via RPC. */
+/** Due today or overdue (my open tasks + my open action items), overdue first. Undated and later items live on Tasks. Checkboxes persist via RPC. */
 export function TodaysTasks() {
-  const { items, open, toggle } = useMyActions();
+  const { items, toggle } = useMyActions();
   const { openNote, snap } = useBrain();
+  const today = localDay();
   const LIMIT = 8;
-  const openItems = items.filter((i) => !i.done).sort(byUrgency);
-  const done = items.filter((i) => i.done);
-  const shown = [...openItems.slice(0, LIMIT), ...done];
+  const isDue = (i: QueueItem) => i.overdue || (!!i.due && i.due <= today);
+  const dueItems = items.filter((i) => !i.done && isDue(i)).sort(byUrgency);
+  const later = items.filter((i) => !i.done && !isDue(i)).length;
+  const done = items.filter((i) => i.done && isDue(i));
+  const shown = [...dueItems.slice(0, LIMIT), ...done];
   return (
-    <HudPanel title="TODAY'S TASKS" readout={<span aria-live="polite">{snap ? `${open} OPEN` : "—"}</span>} index={1}>
-      {snap && items.length === 0 && <Empty>Nothing open. Nice.</Empty>}
+    <HudPanel title="Today's tasks" readout={<span aria-live="polite">{snap ? `${dueItems.length} due` : "—"}</span>} index={1}>
+      {snap && shown.length === 0 && <Empty>Nothing due today or overdue.</Empty>}
       {shown.map((it) => (
         <div key={it.key} className={`q-item${it.done ? " done" : ""}`}>
           <input type="checkbox" className="chk" checked={it.done} onChange={() => void toggle(it)} aria-label={`Mark "${it.text}" ${it.done ? "not done" : "done"}`} />
@@ -100,15 +105,16 @@ export function TodaysTasks() {
             <span className="q-text">{it.text}</span>
             <div className="q-meta" style={it.overdue ? { color: "var(--err)" } : undefined}>
               {it.noteId
-                ? <button className="linkish" style={{ color: "inherit", letterSpacing: "inherit" }} onClick={() => openNote(it.noteId!)}>{it.meta}{it.overdue ? " · OVERDUE" : ""}</button>
-                : <>{it.meta}{it.overdue ? " · OVERDUE" : ""}</>}
+                ? <button className="linkish" style={{ color: "inherit", letterSpacing: "inherit" }} onClick={() => openNote(it.noteId!)}>{it.meta}{it.overdue ? " · Overdue" : ""}</button>
+                : <>{it.meta}{it.overdue ? " · Overdue" : ""}</>}
             </div>
           </div>
         </div>
       ))}
       <div className="frow" style={{ marginTop: 8 }}>
-        {openItems.length > LIMIT && <span className="muted small">+{openItems.length - LIMIT} more</span>}
-        <Link className="hud-btn" href="/tasks/">ALL TASKS & PROJECTS →</Link>
+        {dueItems.length > LIMIT && <span className="muted small">+{dueItems.length - LIMIT} more due</span>}
+        {later > 0 && <span className="muted small">{later} more open with no or later due date</span>}
+        <Link className="hud-btn" href="/tasks/">All tasks & projects →</Link>
       </div>
     </HudPanel>
   );
