@@ -55,12 +55,18 @@ export function detailNote(row: LogRow | null): string | null {
   const v = d.reason ?? d.error ?? d.message;
   return v ? String(v).slice(0, 160) : null;
 }
+/** Failures from before the switch to Gemini (Anthropic credit errors). The app no longer calls Anthropic,
+ *  so these say nothing about the current state and are skipped when picking a subsystem's latest row. */
+const isLegacyAnthropicFailure = (l: LogRow) =>
+  l.level !== "info" && /anthropic|credit balance|no_credits/i.test(JSON.stringify(l.details ?? {}));
+
 export function subsystemsOf(s: Snapshot): Subsystem[] {
   return FAMILIES.map((f) => {
-    const last = s.logs.find((l) => f.match(l.event)) ?? null; // logs are newest first
+    // logs are newest first
+    const last = s.logs.find((l) => f.match(l.event) && !isLegacyAnthropicFailure(l)) ?? null;
     const status: SubStatus = !last ? "offline" : last.level === "error" ? "error" : last.level === "warn" ? "warn" : "ok";
-    // AI paused: Gemini free quota used up (reason rate_limited), or older runs that hit the Anthropic credit limit
-    const noCredits = status !== "ok" && /rate_limited|free quota|no_credits|credit balance/i.test(JSON.stringify(last?.details ?? {}));
+    // AI paused: Gemini free quota used up (reason rate_limited)
+    const noCredits = status !== "ok" && /rate_limited|free quota|HTTP 429/i.test(JSON.stringify(last?.details ?? {}));
     return { key: f.key, name: f.name, status, last, note: detailNote(last), noCredits };
   });
 }
