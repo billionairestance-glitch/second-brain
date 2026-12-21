@@ -55,7 +55,7 @@ export function buildGraph(s: Snapshot): BrainGraph {
     const open = queue.filter((q) => q.callId && q.callId === call?.id).length;
     return {
       id: `note:${n.id}`, sector: "calls", kind: "call", label: n.title, kicker: `CALL · ${fmtDay(n.note_date)}`,
-      summary: n.summary ?? "No summary yet (summaries need AI credits or the fallback run).",
+      summary: n.summary ?? "No summary yet (summaries are written on the next AI run).",
       fact: open ? `${open} open action${open === 1 ? "" : "s"} for you` : call ? `${call.attendees.length} attendees · ${chunkBy[n.id] ?? 0} chunks` : `${chunkBy[n.id] ?? 0} chunks`,
       weight: chunkBy[n.id] ?? 0, noteId: n.id, clientId: n.client_id,
     };

@@ -7,12 +7,12 @@
 //   (c) re-chunks notes that are new or edited since they were last chunked
 //   (a) embeds chunks that have no embedding: one small batch here, the rest via embed-worker
 //       (gte-small is CPU-heavy and Edge Functions have a per-request CPU budget)
-//   (b) auto-tags notes that are untagged or edited since their last tagging (needs ANTHROPIC_API_KEY)
+//   (b) auto-tags notes that are untagged or edited since their last tagging (needs GEMINI_API_KEY)
 //   (d) upserts the daily digest row for the day being summarised (yesterday, Belgrade time)
 // If work remains, it schedules another pass of itself (up to MAX_PASSES).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { tagNote } from "../_shared/autotag.ts";
-import { ClaudeUnavailable, claudeConfigured } from "../_shared/claude.ts";
+import { AiUnavailable, aiConfigured } from "../_shared/ai.ts";
 import { addDays, adminClient, authorize, CORS_HEADERS, errorMessage, json, localDate, logEvent } from "../_shared/core.ts";
 import { embedPendingChunks, rebuildNoteChunks, requestEmbeddingRun } from "../_shared/embeddings.ts";
 import { fallbackSummary } from "../_shared/summary.ts";
@@ -21,7 +21,7 @@ import { runWeeklyReview } from "../_shared/weekly.ts";
 
 const TIME_BUDGET_MS = Number(Deno.env.get("NIGHTLY_TIME_BUDGET_MS") ?? 120_000);
 const MAX_PASSES = 6;
-const TAG_RESERVE_MS = 35_000; // don't start a Claude call with less time than this left
+const TAG_RESERVE_MS = 35_000; // don't start a Gemini call with less time than this left
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
@@ -100,9 +100,9 @@ Deno.serve(async (req) => {
     stats.errors.push({ step: "embed_chunks", error: errorMessage(e) });
   }
 
-  // (b) untagged / stale-tagged notes -> Claude
-  if (!claudeConfigured()) {
-    stats.tag_skipped_reason = "ANTHROPIC_API_KEY not set";
+  // (b) untagged / stale-tagged notes -> Gemini
+  if (!aiConfigured()) {
+    stats.tag_skipped_reason = "GEMINI_API_KEY not set";
   } else {
     try {
       const { data, error } = await db.rpc("notes_needing_work", { work: "tag", max_rows: 25 });
@@ -118,7 +118,7 @@ Deno.serve(async (req) => {
           stats.tagged_notes++;
         } catch (e) {
           stats.errors.push({ step: "autotag", note_id, error: errorMessage(e) });
-          if (e instanceof ClaudeUnavailable) {
+          if (e instanceof AiUnavailable) {
             // Account-level (e.g. no credits): every other note would fail identically; retry next night.
             stats.tag_skipped_reason = e.message;
             break;
@@ -145,9 +145,9 @@ Deno.serve(async (req) => {
     stats.errors.push({ step: "summary", error: errorMessage(e) });
   }
 
-  // (f) frameworks / offers without an AI summary (Claude was down when they were saved): max 20 per run
-  if (!claudeConfigured()) {
-    stats.library_summary_skipped = "ANTHROPIC_API_KEY not set";
+  // (f) frameworks / offers without an AI summary (Gemini was down when they were saved): max 20 per run
+  if (!aiConfigured()) {
+    stats.library_summary_skipped = "GEMINI_API_KEY not set";
   } else {
     try {
       const [fw, of] = await Promise.all([
@@ -165,7 +165,7 @@ Deno.serve(async (req) => {
         try {
           if (await writeLibrarySummary(db, kind, r.id, r)) stats.library_summaries++;
         } catch (e) {
-          if (e instanceof ClaudeUnavailable) {
+          if (e instanceof AiUnavailable) {
             stats.library_summary_skipped = e.message;
             break;
           }

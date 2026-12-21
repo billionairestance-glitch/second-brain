@@ -5,7 +5,7 @@
 //
 // Search by meaning + keywords WITHOUT an LLM: embeds the query with gte-small, runs hybrid_search,
 // and returns matching notes (best first) with excerpts and links back to the source.
-// Works even when ANTHROPIC_API_KEY has no credits. For a written answer, use `ask`.
+// Works even when GEMINI_API_KEY has no credits. For a written answer, use `ask`.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, authorizeOwner, CORS_HEADERS, errorMessage, json } from "../_shared/core.ts";
 import { hybridSearch, parseFilters, scopedClient } from "../_shared/search.ts";

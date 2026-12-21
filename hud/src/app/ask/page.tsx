@@ -8,7 +8,7 @@ export default function AskPage() {
   const { busy } = useBrain();
   return (
     <main className="page ask-page">
-      <PageHead kicker="Claude over your notes" title="Ask" />
+      <PageHead kicker="AI over your notes" title="Ask" />
       <div className="ask-orb"><Orb busy={busy} size={180} label={busy ? "Thinking" : "Ready"} /></div>
       <div className="home-ask"><Command greeting={false} /></div>
     </main>

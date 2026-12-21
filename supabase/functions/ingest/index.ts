@@ -8,7 +8,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { AdapterNotConfigured, ADAPTERS, type IngestPayload, SOURCE_TYPES } from "../_shared/adapters.ts";
 import { tagNote } from "../_shared/autotag.ts";
 import { fallbackSummary, type LibraryFields, type LibraryKind, needsLibrarySummary } from "../_shared/summary.ts";
-import { ClaudeUnavailable, claudeConfigured } from "../_shared/claude.ts";
+import { AiUnavailable, aiConfigured } from "../_shared/ai.ts";
 import { writeLibrarySummary } from "../_shared/library_ai.ts";
 import {
   adminClient,
@@ -109,7 +109,7 @@ async function upsertLibraryRow(
   // deno-lint-ignore no-explicit-any
   const prev = (data ?? null) as any;
   const needs = needsLibrarySummary(kind, prev, row as LibraryFields);
-  // Source text changed: drop the stale summary now; a new one is written below (or nightly, if Claude is down).
+  // Source text changed: drop the stale summary now; a new one is written below (or nightly, if Gemini is down).
   if (needs && prev?.ai_summary) Object.assign(row, { ai_summary: null, ai_summary_at: null });
   const res = data
     ? await db.from(table).update(row).eq("id", prev.id).select("id").single()
@@ -119,7 +119,7 @@ async function upsertLibraryRow(
   try {
     await writeLibrarySummary(db, kind, res.data.id, row);
   } catch (e) {
-    if (e instanceof ClaudeUnavailable) {
+    if (e instanceof AiUnavailable) {
       await logEvent(db, "info", "ai_summary_skipped", { table, reason: e.reason });
     } else {
       await logEvent(db, "warn", "ai_summary_failed", { table, error: errorMessage(e).slice(0, 300) });
@@ -329,7 +329,7 @@ Deno.serve(async (req) => {
       if (c.error) throw c.error;
     }
     // Every note gets a summary: Fathom's (above) or, failing that, a deterministic one from the body.
-    // Auto-tag replaces it with Claude's summary when Claude is available.
+    // Auto-tag replaces it with Gemini's summary when Gemini is available.
     const fb = fallbackSummary(title, content);
     if (fb) await db.from("notes").update({ summary: fb }).eq("id", noteId).is("summary", null);
 
@@ -357,7 +357,7 @@ Deno.serve(async (req) => {
     }, { source_id: sourceId, origin, external_id: externalId });
 
     // 6) Auto-tag in the background (response returns immediately; nightly retries failures)
-    const deferTagging = params.get("defer_tagging") === "true" || !claudeConfigured();
+    const deferTagging = params.get("defer_tagging") === "true" || !aiConfigured();
     if (!deferTagging) {
       EdgeRuntime.waitUntil(
         tagNote(db, noteId).catch((e) =>

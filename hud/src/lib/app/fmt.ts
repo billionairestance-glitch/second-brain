@@ -19,10 +19,11 @@ export function safeUrl(u: string | null | undefined) {
     return null;
   }
 }
-/** Turns Claude-availability errors into one plain sentence. */
+/** Turns AI-availability errors into one plain sentence. */
 export function friendly(msg: string) {
-  if (/credit balance is too low|no_credits/i.test(msg)) return "Claude can't respond right now: the Anthropic account has no API credits. Search still works without it.";
-  if (/ANTHROPIC_API_KEY is not set/i.test(msg)) return "Claude isn't configured (ANTHROPIC_API_KEY secret missing). Search still works.";
+  if (/rate_limited|free quota|HTTP 429/i.test(msg)) return "The AI can't respond right now: today's free Gemini quota is used up. It resets at midnight Pacific time. Search still works.";
+  if (/GEMINI_API_KEY is not set/i.test(msg)) return "The AI isn't set up yet (GEMINI_API_KEY secret missing). Search still works.";
+  if (/rejected the key/i.test(msg)) return "Gemini rejected the API key. Check the GEMINI_API_KEY secret. Search still works.";
   return msg;
 }
 export const typeLabel = (t: string | null | undefined) => (t ? t.replace("_", " ") : "note");
