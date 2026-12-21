@@ -204,7 +204,7 @@ export function Response({ out, onSearch }: { out: AskOutcome; onSearch: () => v
       {out.kind === "offline" && (
         <>
           <div className="alert" role="alert">● AI CORE OFFLINE · {out.reason.toUpperCase().replace(/_/g, " ")}</div>
-          <p className="muted" style={{ marginTop: 0 }}>Claude is unavailable, so no answer was written. These are the notes it would have used:</p>
+          <p className="muted" style={{ marginTop: 0 }}>The AI is unavailable, so no answer was written. These are the notes it would have used:</p>
           {out.sources.length ? <SourceCards items={out.sources} /> : <p className="empty">No matching sources</p>}
           <div style={{ marginTop: 12 }}><button className="hud-btn pri" onClick={onSearch}>Search instead</button></div>
         </>

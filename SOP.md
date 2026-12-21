@@ -98,7 +98,7 @@ Invoke-RestMethod -Method Post -Uri "$env:SB_URL/ingest" -ContentType "applicati
 3. Source → note → calls/frameworks/offers row → source + date tags → chunks (~400 tokens, keyword-searchable
    at once) → gte-small embeddings filled in the background by `embed-worker` in small batches (long transcripts
    take a minute or two; a 5-minute cron picks up anything left over).
-4. Auto-tag (Claude) runs in the background. Add `?defer_tagging=true` to leave it for the nightly run.
+4. Auto-tag (Gemini) runs in the background. Add `?defer_tagging=true` to leave it for the nightly run.
 
 **Responses:** `201 created`, `200 updated`, `200 duplicate`, `400` bad input, `401` wrong/missing secret.
 
@@ -166,7 +166,7 @@ select created_at, level, event, details from ingest_log order by created_at des
 |---|---|---|
 | `source` | code, at ingest | `call`, `framework`, `fathom`, `manual` |
 | `date` | code, at ingest | `2026`, `2026-12` |
-| `topic` | Claude (auto-tag) | `pricing`, `onboarding`, `lead-generation` |
+| `topic` | Gemini (auto-tag) | `pricing`, `onboarding`, `lead-generation` |
 | `custom` | you | anything you like |
 
 `note_tags.added_by` records who added each tag (`system`, `ai`, `manual`). Re-tagging only replaces
@@ -199,7 +199,7 @@ curl -X POST "$SB_URL/auto-tag" -H "x-ingest-secret: $INGEST_SHARED_SECRET" -H "
 (through `nightly-update` with `{"task":"weekly_review"}`, because `weekly-review` itself only accepts your
 signed-in session) and saves a `weekly` digest: new notes, clients touched, **your** open + overdue action
 items, items owned by others (listed separately), notes needing attention, secrets redacted, errors, plus a
-short Claude summary with up to 5 priorities.
+short AI summary with up to 5 priorities.
 
 **Your 15 minutes on Monday:**
 1. Read the digest:
@@ -260,7 +260,7 @@ curl -X POST "$SB_URL/ask" \
 `ask` answers **only** from your notes and returns `citations: [{ref, note_id, title, source_type, url, date}]`.
 If the notes don't support an answer (or the model cites nothing valid) you get exactly
 **"Not found in the Second Brain."** Optional filters: `client_id`, `tags`, `date_from`, `date_to`, `match_count`.
-If Claude is unavailable (no API credits, bad key) you get `503` with a `reason` and the matching notes in
+If the AI is unavailable (free quota used up, bad key) you get `503` with a `reason` and the matching notes in
 `sources`, so you can still open them.
 
 ---
@@ -302,8 +302,8 @@ If Claude is unavailable (no API credits, bad key) you get `503` with a `reason`
 |---|---|
 | `401 UNAUTHORIZED_NO_AUTH_HEADER` / `Invalid JWT` | `search` / `ask` / `pre-call-brief` / `weekly-review` need your signed-in session: sign in again in the web app |
 | `401` from `ingest` / `auto-tag` / `nightly-update` / `embed-worker` | Wrong/missing `x-ingest-secret`, or the secret is shorter than 16 chars |
-| `503 ANTHROPIC_API_KEY is not set` | Add it under Edge Functions → Secrets |
-| `503` "credit balance is too low" | Add credits at console.anthropic.com → Plans & Billing, then run `select private.run_nightly_update(true);` to tag everything |
+| `503 GEMINI_API_KEY is not set` | Get a free key at aistudio.google.com, add it under Edge Functions → Secrets |
+| `503` "Gemini free quota reached" (`rate_limited`) | Wait for the quota to reset (daily limits reset at midnight Pacific), then run `select private.run_nightly_update(true);` to tag the rest |
 | Inserts fail with "owner_id could not be resolved" | `private.app_settings.owner_user_id` isn't set to your user id |
 | Notes not tagged / embedded | `select * from ingest_log where level <> 'info' order by created_at desc;` |
 | Cron didn't fire | `select * from cron.job_run_details order by start_time desc limit 10;` and `select * from net._http_response order by created desc limit 10;` |

@@ -1,11 +1,11 @@
 // POST /functions/v1/pre-call-brief
 // Body: { "client_id": uuid } or { "client": "name or company" }, optional "top_k" (1-10, default 5),
-//       "include_brief" (default true: Claude writes a short prep brief, citing note refs)
+//       "include_brief" (default true: Gemini writes a short prep brief, citing note refs)
 // Auth: verify_jwt = true (gateway checks the JWT) + the owner's session in code (RLS applies).
 // Returns the client's recent calls, open action items, past decisions, linked frameworks,
 // and the frameworks/offers most relevant to them by semantic match. Every item carries note_id/url.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { ClaudeUnavailable, claudeConfigured, claudeJson } from "../_shared/claude.ts";
+import { AiUnavailable, aiConfigured, aiJson } from "../_shared/ai.ts";
 import { adminClient, authorizeOwner, CORS_HEADERS, type Db, errorMessage, json, UUID_RE } from "../_shared/core.ts";
 import { embed } from "../_shared/embeddings.ts";
 import { scopedClient } from "../_shared/search.ts";
@@ -129,10 +129,10 @@ Deno.serve(async (req) => {
 
     // Optional AI brief with ref labels that map back to notes/library items.
     let aiBrief: { text: string; refs: Record<string, { note_id: string; title: string; url: string | null }> } | null = null;
-    let briefNote: string | null = body.include_brief !== false && !claudeConfigured()
-      ? "AI summary unavailable: ANTHROPIC_API_KEY is not set"
+    let briefNote: string | null = body.include_brief !== false && !aiConfigured()
+      ? "AI summary unavailable: GEMINI_API_KEY is not set"
       : null;
-    if (body.include_brief !== false && claudeConfigured()) {
+    if (body.include_brief !== false && aiConfigured()) {
       const refs: Record<string, { note_id: string; title: string; url: string | null }> = {};
       const label = (prefix: string, i: number, note_id: string, title: string, url: string | null) => {
         const key = `${prefix}${i + 1}`;
@@ -150,7 +150,7 @@ Deno.serve(async (req) => {
         relevant_library: relevant.map((r, i) => ({ ref: label("L", i, r.note_id, r.name, r.url), ...r })),
       };
       try {
-        const { data } = await claudeJson<{ brief: string }>({
+        const { data } = await aiJson<{ brief: string }>({
           system: BRIEF_SYSTEM,
           user: JSON.stringify(payload),
           schema: { type: "object", additionalProperties: false, required: ["brief"], properties: { brief: { type: "string" } } },
@@ -162,7 +162,7 @@ Deno.serve(async (req) => {
         aiBrief = { text: data.brief, refs: Object.fromEntries(Object.entries(refs).filter(([k]) => used.has(k))) };
       } catch (e) {
         aiBrief = null;
-        briefNote = e instanceof ClaudeUnavailable
+        briefNote = e instanceof AiUnavailable
           ? `AI summary unavailable: ${e.message}`
           : `AI summary failed: ${errorMessage(e)}`;
       }

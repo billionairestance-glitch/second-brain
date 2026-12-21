@@ -76,7 +76,7 @@ export function NoteSheet() {
           {lib ? (
             <>
               {lib.description && <Section title="Description"><p className="prose">{lib.description}</p></Section>}
-              <Section title="AI summary">{lib.ai_summary ? <p className="prose">{lib.ai_summary}</p> : <p className="muted">AI summary pending: needs Anthropic credits.</p>}</Section>
+              <Section title="AI summary">{lib.ai_summary ? <p className="prose">{lib.ai_summary}</p> : <p className="muted">AI summary pending: written on the next AI run.</p>}</Section>
               {lib.use_when && <Section title="Use when"><p className="prose">{lib.use_when}</p></Section>}
               {lib.body && <Section title="Steps"><div className="note-body">{lib.body}</div></Section>}
               {lib.ideal_client && <Section title="Ideal client"><p className="prose">{lib.ideal_client}</p></Section>}

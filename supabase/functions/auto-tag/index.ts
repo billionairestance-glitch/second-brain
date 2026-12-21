@@ -1,10 +1,10 @@
 // POST /functions/v1/auto-tag
 // Body: { "note_id": "<uuid>" } | { "note_ids": ["<uuid>", ...] } | { "limit": 5 }  (default: next untagged/stale notes)
 // Auth: verify_jwt = false; x-ingest-secret or x-internal-secret (constant-time). Called by ingest/nightly-update/scripts.
-// Uses Claude (ANTHROPIC_API_KEY secret) for summary, topic tags, client match, action items, decisions.
+// Uses Gemini (GEMINI_API_KEY secret) for summary, topic tags, client match, action items, decisions.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { tagNote, type TagNoteOutcome } from "../_shared/autotag.ts";
-import { ClaudeUnavailable, claudeConfigured } from "../_shared/claude.ts";
+import { AiUnavailable, aiConfigured } from "../_shared/ai.ts";
 import { adminClient, authorize, CORS_HEADERS, errorMessage, json, logEvent, UUID_RE } from "../_shared/core.ts";
 
 const TIME_BUDGET_MS = 110_000;
@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
 
   const db = adminClient();
   if (!(await authorize(req, db))) return json(401, { error: "unauthorized" });
-  if (!claudeConfigured()) return json(503, { error: "ANTHROPIC_API_KEY is not set (Edge Functions -> Secrets)" });
+  if (!aiConfigured()) return json(503, { error: "GEMINI_API_KEY is not set (Edge Functions -> Secrets)" });
 
   let body: { note_id?: string; note_ids?: string[]; limit?: number } = {};
   try {
@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
   const tagged: TagNoteOutcome[] = [];
   const failed: { note_id: string; error: string }[] = [];
   const skipped: string[] = [];
-  let unavailable: ClaudeUnavailable | null = null;
+  let unavailable: AiUnavailable | null = null;
 
   for (const id of ids) {
     if (unavailable || Date.now() > deadline - 30_000) {
@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
     } catch (e) {
       const error = errorMessage(e);
       failed.push({ note_id: id, error });
-      if (e instanceof ClaudeUnavailable) unavailable = e; // same for every note: stop calling Claude
+      if (e instanceof AiUnavailable) unavailable = e; // same for every note: stop calling Gemini
       await logEvent(db, "error", "autotag_failed", { note_id: id, error, ...(unavailable ? { reason: unavailable.reason } : {}) });
     }
   }

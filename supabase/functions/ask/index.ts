@@ -7,7 +7,7 @@
 // Answers ONLY from retrieved notes. Every claim must cite [n]. If nothing supports an answer,
 // or the model produced no valid citation, the answer is "Not found in the Second Brain."
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { ClaudeRefusal, ClaudeUnavailable, claudeConfigured, claudeJson } from "../_shared/claude.ts";
+import { AiRefusal, AiUnavailable, aiConfigured, aiJson } from "../_shared/ai.ts";
 import { adminClient, authorizeOwner, CORS_HEADERS, errorMessage, json, logEvent } from "../_shared/core.ts";
 import {
   groupByNote,
@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
   const admin = adminClient();
   const who = await authorizeOwner(req, admin);
   if (!who) return json(401, { error: "unauthorized: sign in as the owner" });
-  if (!claudeConfigured()) return json(503, { error: "ANTHROPIC_API_KEY is not set (Edge Functions -> Secrets)" });
+  if (!aiConfigured()) return json(503, { error: "GEMINI_API_KEY is not set (Edge Functions -> Secrets)" });
 
   let body: Record<string, unknown>;
   try {
@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
       return json(200, { answer: NOT_FOUND, found: false, citations: [], retrieved: 0, model: null });
     }
 
-    const { data, model } = await claudeJson<{ found: boolean; answer: string; cited_refs: number[] }>({
+    const { data, model } = await aiJson<{ found: boolean; answer: string; cited_refs: number[] }>({
       system: SYSTEM,
       user: `${renderSources(docs)}\n\n<question>\n${question}\n</question>`,
       schema: SCHEMA,
@@ -105,9 +105,9 @@ Deno.serve(async (req) => {
       model,
     });
   } catch (e) {
-    if (e instanceof ClaudeRefusal) return json(200, { answer: NOT_FOUND, found: false, citations: [], note: e.message });
-    if (e instanceof ClaudeUnavailable) {
-      // No answer without Claude, but the retrieved notes are still useful: return them as candidate sources.
+    if (e instanceof AiRefusal) return json(200, { answer: NOT_FOUND, found: false, citations: [], note: e.message });
+    if (e instanceof AiUnavailable) {
+      // No answer without Gemini, but the retrieved notes are still useful: return them as candidate sources.
       await logEvent(admin, "error", "ask_failed", { error: e.message, reason: e.reason });
       return json(503, { error: e.message, reason: e.reason, sources: docs.map(toCitation) });
     }

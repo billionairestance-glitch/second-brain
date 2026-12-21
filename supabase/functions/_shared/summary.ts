@@ -1,5 +1,5 @@
-// Deterministic fallback summary, so every note has one even when Claude is unavailable.
-// Auto-tag overwrites it with Claude's summary later (tagged_at stays null until then).
+// Deterministic fallback summary, so every note has one even when Gemini is unavailable.
+// Auto-tag overwrites it with Gemini's summary later (tagged_at stays null until then).
 
 const MAX_CHARS = 320;
 

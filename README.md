@@ -6,7 +6,7 @@ source note. Day-to-day usage is in **[SOP.md](SOP.md)**.
 
 - Supabase project: `second-brain` · ref `plrxsnpwngduclxmnblz` · us-east-1
 - API: `https://plrxsnpwngduclxmnblz.supabase.co` · Functions: `…/functions/v1/<name>`
-- Embeddings: `gte-small` (384 dims, built into Edge Functions) · LLM: `claude-opus-5-5` (override with `CLAUDE_MODEL`)
+- Embeddings: `gte-small` (384 dims, built into Edge Functions) · LLM: Gemini `gemini-3.8-flash` on the free tier (override with `GEMINI_MODEL`)
 
 ## Status (2026-12-03)
 
@@ -20,7 +20,7 @@ source note. Day-to-day usage is in **[SOP.md](SOP.md)**.
 | `weekly-review`, daily/weekly digests, cron jobs | ✅ |
 | Function auth: JWT on frontend functions, constant-time secrets on machine functions | ✅ every function rejects no/wrong credentials (401) and accepts a valid one |
 | Every note has a summary; open items split into mine vs others (dashboard + digests) | ✅ |
-| **Claude steps: `auto-tag` topic tags, `ask` answer + citation, AI brief/summary** | ⚠️ **blocked by billing**: the Anthropic account has no API credits (re-checked 2026-12-03). Failures are now reported once and clearly (`503`, `reason: no_credits`); re-run after adding credits (see "Finish verification") |
+| **AI steps: `auto-tag` topic tags, `ask` answer + citation, AI brief/summary** | ⚠️ **needs `GEMINI_API_KEY`** (switched from Anthropic to the free Gemini API on 2026-12-21). When the free quota is used up, failures are reported once (`503`, `reason: rate_limited`) and the nightly run picks up the rest (see "Finish verification") |
 
 Test data (all fake) is in the database: client *Northwind Advisory*, *Offer Ladder* framework,
 *Growth Sprint* offer, two Northwind call transcripts.
@@ -76,7 +76,7 @@ sign-ups should stay disabled (Dashboard → Authentication → Sign In / Provid
 | `notes` | clean unit: title, summary, body, note_date, client; `fts` (full-text); `embedded_at` / `tagged_at` / `content_updated_at` drive re-processing |
 | `chunks` | ~400-token chunks, `embedding vector(384)` (HNSW cosine), `fts` |
 | `calls` | per call/meeting: attendees, action_items (`id, text, owner, due, done`), decisions |
-| `frameworks`, `offers` | library; each linked to a hidden searchable note (`note_id`); `ai_summary` = Claude summary of the description (ingest on save, nightly backfill) |
+| `frameworks`, `offers` | library; each linked to a hidden searchable note (`note_id`); `ai_summary` = AI summary of the description (ingest on save, nightly backfill) |
 | `tags`, `note_tags` | kinds `source` / `date` (code), `topic` (AI), `custom` (you); `added_by` = system/ai/manual |
 | `framework_offers`, `client_frameworks` | links (usage counts) |
 | `ingest_log` | audit: ingested, duplicate_skipped, secret_redacted(_db), errors, job runs. Never secret values |
@@ -111,13 +111,13 @@ Auth is set per function in `supabase/config.toml`:
 | Function | Auth | Purpose |
 |---|---|---|
 | `ingest` | secrets, Fathom signature, owner session | Webhook: secret scan → dedup → source/note → summary (Fathom's or a first-sentences fallback) → tags → chunks → embeddings → background auto-tag. `?adapter=generic\|fathom\|notion`, `?defer_tagging=true` |
-| `auto-tag` | secrets | Claude: summary, topic tags, client match, attendees, action items, decisions. Stops at the first account-level error (`503`, `reason`) |
+| `auto-tag` | secrets | Gemini: summary, topic tags, client match, attendees, action items, decisions. Stops at the first account-level error (`503`, `reason`) |
 | `nightly-update` | secrets | Re-chunk new/edited notes, start embedding backlog, tag untagged/edited notes, fallback summaries, daily digest; self-continues on backlog. `{"task":"weekly_review"}` runs the Monday review |
 | `embed-worker` | secrets | Embeds pending chunks with gte-small in ~0.9 s batches (Edge per-request CPU limit), re-invoking itself until none are left |
 | `search` | JWT + owner | Meaning + keyword search (gte-small + `hybrid_search`), grouped by note with excerpts; no LLM needed |
-| `ask` | JWT + owner | Hybrid search → Claude → `{answer, found, citations[]}`; no valid citation ⇒ "Not found in the Second Brain."; Claude unavailable ⇒ `503` + matching `sources` |
+| `ask` | JWT + owner | Hybrid search → Gemini → `{answer, found, citations[]}`; no valid citation ⇒ "Not found in the Second Brain."; AI unavailable ⇒ `503` + matching `sources` |
 | `pre-call-brief` | JWT + owner | Client calls, open items, decisions, linked + semantically matched frameworks/offers, optional cited brief |
-| `weekly-review` | JWT + owner | 7-day review → `digests` (weekly), with Claude summary + priorities (the web app's button) |
+| `weekly-review` | JWT + owner | 7-day review → `digests` (weekly), with AI summary + priorities (the web app's button) |
 
 ### Example requests (placeholders only)
 
@@ -169,18 +169,18 @@ Manual: `select private.run_nightly_update(true);` / `select private.run_weekly_
 | Name | Where | Who sets it |
 |---|---|---|
 | `INGEST_SHARED_SECRET` | Edge Functions → Secrets | you (32+ random chars) |
-| `ANTHROPIC_API_KEY` | Edge Functions → Secrets | you |
+| `GEMINI_API_KEY` (free, from aistudio.google.com) | Edge Functions → Secrets | you |
 | `FATHOM_WEBHOOK_SECRET` | Edge Functions → Secrets | you (the `whsec_…` value Fathom shows for the webhook) |
-| `CLAUDE_MODEL`, `NIGHTLY_TIME_BUDGET_MS` | Edge Functions → Secrets (optional) | you |
+| `GEMINI_MODEL`, `NIGHTLY_TIME_BUDGET_MS` | Edge Functions → Secrets (optional) | you |
 | `internal_cron_secret`, `project_url` | Vault | generated by migration (never displayed) |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY` | built into Edge runtime | Supabase |
 
 Names are listed in `supabase/functions/.env.example`; `.env*` files are git-ignored.
 
-## Finish verification (after adding Anthropic API credits)
+## Finish verification (after adding `GEMINI_API_KEY`)
 
 ```sql
-select private.run_nightly_update(true);        -- auto-tags all notes (topic tags, Claude summaries)
+select private.run_nightly_update(true);        -- auto-tags all notes (topic tags, AI summaries)
 -- after ~2-3 min:
 select n.title, count(nt.*) filter (where t.kind = 'topic') as topics
   from notes n left join note_tags nt on nt.note_id = n.id left join tags t on t.id = nt.tag_id
@@ -209,7 +209,7 @@ the fake Northwind seed data stays in place.
 SOP.md                       how to use it day to day
 supabase/migrations/         migrations, applied in order (also applied live via MCP)
 supabase/functions/          ingest, auto-tag, nightly-update, embed-worker, search, ask, pre-call-brief, weekly-review
-supabase/functions/_shared/  scanner, chunker, embeddings, tags, auto-tag, Claude client, search, adapters,
+supabase/functions/_shared/  scanner, chunker, embeddings, tags, auto-tag, Gemini client (ai.ts), search, adapters,
                              fallback summary, weekly review
 supabase/functions/_tests/   local unit tests (node <file>): scanner_chunker, fathom, summary
 supabase/types/              generated TypeScript types
@@ -234,7 +234,7 @@ hud/                         HUD front end (Next.js static export): src/app page
 - **Notes:** all notes with client / type / tag / date filters; *Needs attention* (✓ Done) and *Digests* (expandable) sub-views.
 - **Dashboard:** open tasks, overdue, needs attention, calls this week; projects (if any), board/calendar toggle, calls next 14 days, notes last 14 days, attention, digests; each with *View all*.
 - **Library:** add / edit frameworks and offers through `ingest` (`library` payload; edits re-ingest the same `external_id`), linked offers multiselect.
-- **Clients:** one *Pre-call brief* button + *Include AI summary* checkbox; without Claude credits it shows the data and a note. Projects per client.
+- **Clients:** one *Pre-call brief* button + *Include AI summary* checkbox; while the AI is paused it shows the data and a note. Projects per client.
 - Migrations `20261204000100`–`0300`.
 
 ## Feature log (2026-12-05)
@@ -243,7 +243,7 @@ hud/                         HUD front end (Next.js static export): src/app page
 - **Projects & tasks:** Timeline (Gantt: one bar per project from start to end, month scale, today line, task due dates as dots, 3/6/12-month zoom), Board, Calendar, List. Clicking a project anywhere opens its panel: details, progress, linked tasks (status select, edit), *+ Add task*, *Link existing task*.
 - **Calls & notes:** Upcoming, Calls (recorded calls + call/meeting notes in one list with client/tag/date filters), Record a note (call / meeting note only), Needs attention, Digests.
 - **Notes are only for calls:** frameworks/offers keep a hidden note for search, but never show as notes (excluded from lists, recent notes and `v_untagged_or_stale`); search results and Ask citations open them in the Library view.
-- **Library:** description + AI summary on every framework/offer ("pending" while Claude has no credits; `ai_summary_skipped` in `ingest_log`).
+- **Library:** description + AI summary on every framework/offer ("pending" while the AI is paused; `ai_summary_skipped` in `ingest_log`).
 - **Ask:** no client filter; more space above the button.
 - Migration `20261205000100_library_ai_summary_and_call_notes`.
 

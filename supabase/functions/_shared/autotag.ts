@@ -1,6 +1,6 @@
 // AI enrichment for one note: summary, topic tags, client match, attendees, action items, decisions.
 // Source/date tags are NOT done here: they're deterministic (see tags.applySystemTags).
-import { claudeJson } from "./claude.ts";
+import { aiJson } from "./ai.ts";
 import { type Db, sha256Hex } from "./core.ts";
 import { replaceAiTopicTags } from "./tags.ts";
 
@@ -114,7 +114,7 @@ export async function tagNote(db: Db, noteId: string): Promise<TagNoteOutcome> {
     "</note>",
   ].join("\n");
 
-  const { data: r, model } = await claudeJson<AutoTagResult>({
+  const { data: r, model } = await aiJson<AutoTagResult>({
     system: SYSTEM,
     user,
     schema: schema(clientList.map((c) => c.id)),

@@ -22,7 +22,7 @@ type Fn = { relevant_frameworks_and_offers?: Match[]; brief?: { text: string } |
 /**
  * Pre-call brief (id="brief"; opens itself when the URL hash is #brief). Data: client_brief_data (RPC, owner RLS),
  * the client's open tasks, and semantic framework/offer matches from pre-call-brief with include_brief=false
- * (no Claude call). "Add AI summary" asks pre-call-brief for the Claude summary; without credits the brief stays.
+ * (no AI call). "Add AI summary" asks pre-call-brief for the AI summary; if the AI is paused the brief stays.
  */
 export function PreCallBrief({ c }: { c: Client }) {
   const { openNote } = useBrain();
@@ -55,7 +55,7 @@ export function PreCallBrief({ c }: { c: Client }) {
   async function addAi() {
     setAi({ busy: true, text: null, note: null });
     const r = await invoke<Fn>("pre-call-brief", { client_id: c.id, include_brief: true });
-    if (!r.ok) return setAi({ busy: false, text: null, note: r.status === 503 ? "AI summary unavailable: Claude is offline (no API credits)." : friendly(r.message) });
+    if (!r.ok) return setAi({ busy: false, text: null, note: r.status === 503 ? "AI summary unavailable: the AI is paused right now." : friendly(r.message) });
     setAi({ busy: false, text: r.data.brief?.text ?? null, note: r.data.brief?.text ? null : friendly(r.data.brief_note ?? "AI summary unavailable.") });
   }
 

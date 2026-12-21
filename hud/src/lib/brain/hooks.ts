@@ -59,8 +59,8 @@ export function subsystemsOf(s: Snapshot): Subsystem[] {
   return FAMILIES.map((f) => {
     const last = s.logs.find((l) => f.match(l.event)) ?? null; // logs are newest first
     const status: SubStatus = !last ? "offline" : last.level === "error" ? "error" : last.level === "warn" ? "warn" : "ok";
-    // Claude calls fail with "credit balance is too low" / reason no_credits when the Anthropic account is empty
-    const noCredits = status !== "ok" && /no_credits|credit balance/i.test(JSON.stringify(last?.details ?? {}));
+    // AI paused: Gemini free quota used up (reason rate_limited), or older runs that hit the Anthropic credit limit
+    const noCredits = status !== "ok" && /rate_limited|free quota|no_credits|credit balance/i.test(JSON.stringify(last?.details ?? {}));
     return { key: f.key, name: f.name, status, last, note: detailNote(last), noCredits };
   });
 }

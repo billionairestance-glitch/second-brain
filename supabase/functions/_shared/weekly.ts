@@ -2,7 +2,7 @@
 // ({"task":"weekly_review"}, pg_cron with the internal secret).
 // Summarises the 7 days ending week_end: new notes, open action items (mine vs others), clients touched,
 // and untagged / unembedded / low-quality notes to fix. Upserts a 'weekly' row into digests (idempotent).
-import { claudeConfigured, claudeJson } from "./claude.ts";
+import { aiConfigured, aiJson } from "./ai.ts";
 import { addDays, type Db, errorMessage, localDate, logEvent } from "./core.ts";
 
 const AI_SYSTEM = `You write a consultant's weekly review from the JSON data provided (their own knowledge base stats).
@@ -32,9 +32,9 @@ export async function runWeeklyReview(db: Db, admin: Db, opts: WeeklyOptions, ca
     `${data.needs_attention_count} note(s) need attention; ${data.secrets_redacted} secret(s) redacted; ${data.errors} error(s).`;
 
   let ai: { summary: string; priorities: string[] } | null = null;
-  if (opts.include_ai !== false && claudeConfigured()) {
+  if (opts.include_ai !== false && aiConfigured()) {
     try {
-      ai = (await claudeJson<{ summary: string; priorities: string[] }>({
+      ai = (await aiJson<{ summary: string; priorities: string[] }>({
         system: AI_SYSTEM,
         user: JSON.stringify(data),
         schema: {

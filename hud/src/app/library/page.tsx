@@ -26,7 +26,7 @@ function useLibrary() {
 }
 
 function AiSummary({ text }: { text: string | null }) {
-  return text ? <span className="excerpt"><Badge>AI summary</Badge> {text}</span> : <span className="muted small">AI summary pending: needs Anthropic credits</span>;
+  return text ? <span className="excerpt"><Badge>AI summary</Badge> {text}</span> : <span className="muted small">AI summary pending: written on the next AI run</span>;
 }
 
 export default function LibraryPage() {

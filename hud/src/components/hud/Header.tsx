@@ -47,9 +47,9 @@ export function useSystemStatus() {
     const bad = subs.filter((s) => s.status === "warn" || s.status === "error");
     if (subs.length === 0) return { level: "offline" as const, label: "Linking…", short: "Linking…", tip: "" };
     if (!bad.length) return { level: "ok" as const, label: "All systems online", short: "AI online", tip: "" };
-    const tip = bad.map((s) => `${s.name}: ${s.noCredits ? "Anthropic API credits needed" : s.note ?? s.status}`).join("\n");
+    const tip = bad.map((s) => `${s.name}: ${s.noCredits ? "Gemini free quota used up (resets at midnight Pacific)" : s.note ?? s.status}`).join("\n");
     return bad.every((s) => s.noCredits)
-      ? { level: "warn" as const, label: "AI paused · no credits", short: "AI paused · add credits", tip }
+      ? { level: "warn" as const, label: "AI paused · quota used", short: "AI paused · quota used", tip }
       : { level: "warn" as const, label: `${bad.length} degraded`, short: `${bad.length} system${bad.length === 1 ? "" : "s"} degraded`, tip };
   }, [subs]);
 }
