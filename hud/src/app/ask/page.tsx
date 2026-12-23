@@ -1,5 +1,6 @@
 "use client";
-import { Orb, PageHead } from "@/components/ui/ui";
+import { PageHead } from "@/components/ui/ui";
+import { CoreOrb } from "@/components/cosmos/CoreOrb";
 import { Command } from "@/components/deck/Center";
 import { useBrain } from "@/lib/brain/BrainProvider";
 
@@ -7,10 +8,10 @@ import { useBrain } from "@/lib/brain/BrainProvider";
 export default function AskPage() {
   const { busy } = useBrain();
   return (
-    <main className="page ask-page">
-      <PageHead kicker="AI over your notes" title="Ask" />
-      <div className="ask-orb"><Orb busy={busy} size={180} label={busy ? "Thinking" : "Ready"} /></div>
-      <div className="home-ask"><Command greeting={false} /></div>
+    <main className="page pg ask-page">
+      <PageHead title="Ask" sub="Answers from your own notes, with the sources they came from." />
+      <CoreOrb busy={busy} label={busy ? "Thinking" : "Ready"} />
+      <div className="home-ask"><Command /></div>
     </main>
   );
 }

@@ -25,7 +25,7 @@ export function QuickCommands() {
   const [sched, setSched] = useState(false);
   const clients = useClients();
   return (
-    <HudPanel title="QUICK COMMANDS" index={0}>
+    <HudPanel title="Quick commands" index={0}>
       <div className="qc">
         <button onClick={() => setCaptureOpen(true)} aria-keyshortcuts="c"><Icon d={QC.capture} size={17} />Capture a note</button>
         <button onClick={() => setSched(true)}><Icon d={QC.schedule} size={17} />Schedule a call</button>
@@ -47,12 +47,12 @@ export function NextCallCard() {
   const clients = useClients();
   const url = safeUrl(next?.meeting_url);
   return (
-    <HudPanel title="NEXT CALL" className="next-call" index={0}>
+    <HudPanel title="Next call" className="next-call" index={0}>
       {!snap && <Empty>Linking memory core…</Empty>}
       {snap && !next && (
         <div className="stack">
           <Empty>No upcoming calls scheduled.</Empty>
-          <div><button className="hud-btn on" onClick={() => setSched(true)}>+ SCHEDULE A CALL</button></div>
+          <div><button className="hud-btn on" onClick={() => setSched(true)}>Schedule a call</button></div>
         </div>
       )}
       {next && (
@@ -70,7 +70,7 @@ export function NextCallCard() {
             {next.client_id
               ? <Link className="hud-btn on" href={`/clients/?id=${next.client_id}#brief`}>Open brief</Link>
               : <Link className="hud-btn" href="/calls/#upcoming">Link a client for a brief</Link>}
-            {url && <a className="hud-btn" href={url} target="_blank" rel="noopener noreferrer">JOIN ↗</a>}
+            {url && <a className="hud-btn" href={url} target="_blank" rel="noopener noreferrer">Join ↗</a>}
           </div>
         </div>
       )}
@@ -89,12 +89,12 @@ export function TodaysTasks() {
   const { items, toggle } = useMyActions();
   const { openNote, snap } = useBrain();
   const today = localDay();
-  const LIMIT = 8;
+  const LIMIT = 3;
   const isDue = (i: QueueItem) => i.overdue || (!!i.due && i.due <= today);
   const dueItems = items.filter((i) => !i.done && isDue(i)).sort(byUrgency);
   const later = items.filter((i) => !i.done && !isDue(i)).length;
   const done = items.filter((i) => i.done && isDue(i));
-  const shown = [...dueItems.slice(0, LIMIT), ...done];
+  const shown = [...dueItems.slice(0, LIMIT), ...done].slice(0, LIMIT + 1);
   return (
     <HudPanel title="Today's tasks" readout={<span aria-live="polite">{snap ? `${dueItems.length} due` : "—"}</span>} index={1}>
       {snap && shown.length === 0 && <Empty>Nothing due today or overdue.</Empty>}

@@ -1,10 +1,12 @@
 "use client";
-import { useState, type FormEvent } from "react";
-import { Badge, Drawer, ErrorLine, Loading, PageHead, Seg } from "@/components/ui/ui";
+import Link from "next/link";
+import { useState, type CSSProperties, type FormEvent } from "react";
+import { Drawer, ErrorLine, Loading, PageHead, Seg } from "@/components/ui/ui";
 import { useBrain } from "@/lib/brain/BrainProvider";
 import { invoke, sb } from "@/lib/supabase";
 import { must, useLoad } from "@/lib/app/useLoad";
-import { fmtDate, friendly } from "@/lib/app/fmt";
+import { count, fmtDate, friendly, plain } from "@/lib/app/fmt";
+import { handOff } from "@/lib/app/handoff";
 
 type Fw = { id: string; name: string; description: string | null; ai_summary: string | null; use_when: string | null; body: string | null; note_id: string | null; framework_offers: { offer_id: string }[] };
 type Of = { id: string; name: string; description: string | null; ai_summary: string | null; price_range: string | null; ideal_client: string | null; deliverables: string[] | null; note_id: string | null };
@@ -25,56 +27,101 @@ function useLibrary() {
   }, []);
 }
 
-function AiSummary({ text }: { text: string | null }) {
-  return text ? <span className="excerpt"><Badge>AI summary</Badge> {text}</span> : <span className="muted small">AI summary pending: written on the next AI run</span>;
+/** "4,000-6,000 EUR / month (3 months)" → the amount and the rest. */
+function priceOf(p: string): [string, string] {
+  const m = /^(\D{0,4}\d[\d.,]*\s?[kK]?(?:\s*[-–—]\s*\D{0,2}\d[\d.,]*\s?[kK]?)?)(?=$|[^\d])\s*(.*)$/.exec(p.trim());
+  return m ? [m[1].replace(/\s*[-—]\s*/, "–").trim(), m[2].trim()] : [p, ""];
+}
+type Step = { name: string; text: string };
+/** Steps written in a framework's text, such as "Rung 1, the Diagnostic: a two-week audit" or "2. Workshop". Fewer than two = no steps. */
+function stepsOf(body: string | null): Step[] {
+  const out: Step[] = [];
+  for (const line of (body ?? "").split("\n")) {
+    const m = /^\s*(?:[-*]\s*)?(?:rung|step|phase|stage|level)?\s*(\d+)\s*[.):,–-]*\s*(?:the\s+)?([^:]{2,60}?)(?::\s*(.*))?\s*$/i.exec(line);
+    if (m && Number(m[1]) === out.length + 1) out.push({ name: m[2].replace(/^./, (c) => c.toUpperCase()), text: m[3] ?? "" });
+  }
+  return out.length >= 2 && out.length <= 6 ? out : [];
+}
+const sentence = (t: string) => t.replace(/^./, (c) => c.toUpperCase());
+const Pending = () => <p className="muted" style={{ marginTop: 10 }}>AI summary pending: written on the next AI run.</p>;
+
+function FrameworkCard({ f, offers, usage, i, onEdit }: { f: Fw; offers: string[]; usage?: { usage_count: number | null; last_used: string | null }; i: number; onEdit: () => void }) {
+  const { openNote } = useBrain();
+  const steps = stepsOf(f.body).length ? stepsOf(f.body) : stepsOf(f.description);
+  const [on, setOn] = useState<number | null>(null);
+  const about = plain(f.ai_summary ?? (steps.length ? (f.description ?? "").split(/\n\s*\n/)[0] : f.description ?? ""));
+  return (
+    <article className="card rise" style={{ "--i": Math.min(i, 8) + 1 } as CSSProperties}>
+      <div className="card-h"><span className="chip acc">Framework</span><span className="muted">Used {usage?.usage_count ?? 0}×{usage?.last_used ? ` · last ${fmtDate(usage.last_used)}` : ""}</span></div>
+      <button className="h2" onClick={() => f.note_id && openNote(f.note_id)}>{f.name}</button>
+      {steps.length > 0 && (
+        <div className="ladder" role="group" aria-label="Steps">
+          {steps.map((s, k) => (
+            <button key={k} className={`rung${on === k ? " on" : ""}`} aria-pressed={on === k} onClick={() => setOn(on === k ? null : k)} title={s.text || undefined}
+              style={{ "--i": k, "--h": `${Math.round(60 + (40 * k) / (steps.length - 1))}%` } as CSSProperties}><small>Step {k + 1}</small><b>{s.name}</b></button>
+          ))}
+        </div>
+      )}
+      <p className={steps.length ? "muted rung-t" : "muted"} aria-live="polite">{on !== null && steps[on]?.text ? sentence(steps[on].text) : about}</p>
+      {!f.ai_summary && <Pending />}
+      <div className="kv" style={{ marginBottom: 0 }}>
+        {f.use_when && <div><small>Use when</small><b>{f.use_when}</b></div>}
+        {offers.length > 0 && <div><small>Linked offers</small><b>{offers.join(", ")}</b></div>}
+      </div>
+      <div className="acts"><Link className="hud-btn" href="/ask/" onClick={() => handOff("ask", `When should I use the ${f.name}?`)}>Ask about this framework</Link><button className="hud-btn ghost" onClick={onEdit}>Edit</button></div>
+    </article>
+  );
+}
+
+function OfferCard({ o, usedIn, i, onEdit }: { o: Of; usedIn: number; i: number; onEdit: () => void }) {
+  const { openNote } = useBrain();
+  const [amount, terms] = priceOf(o.price_range ?? "");
+  const about = plain(o.ai_summary ?? o.description ?? "");
+  return (
+    <article className="card rise" style={{ "--i": Math.min(i, 8) + 1 } as CSSProperties}>
+      <div className="card-h"><span className="chip acc">Offer</span>{usedIn > 0 && <span className="muted">In {count(usedIn, "framework")}</span>}</div>
+      <button className="h2" onClick={() => o.note_id && openNote(o.note_id)}>{o.name}</button>
+      {amount && <div className="price"><span className={amount.length > 14 ? "long" : ""}>{amount}</span>{terms && <small>{terms}</small>}</div>}
+      <div className="kv">
+        <div><small>Deliverables</small><b>{o.deliverables?.length || "None listed"}</b>{!!o.deliverables?.length && <p className="muted" style={{ marginTop: 4 }}>{o.deliverables.join(", ")}</p>}</div>
+        <div><small>Ideal client</small><b>{o.ideal_client || "Not described"}</b></div>
+      </div>
+      {about && <p className="muted">{about.length > 280 ? `${about.slice(0, 279).trimEnd()}…` : about}</p>}
+      {!o.ai_summary && <Pending />}
+      <div className="acts"><Link className="hud-btn" href="/ask/" onClick={() => handOff("ask", `Which clients would ${o.name} fit?`)}>Ask about this offer</Link><button className="hud-btn ghost" onClick={onEdit}>Edit</button></div>
+    </article>
+  );
 }
 
 export default function LibraryPage() {
   const lib = useLibrary();
-  const { openNote, pushToast, dataChanged } = useBrain();
+  const { pushToast, dataChanged } = useBrain();
   const [edit, setEdit] = useState<{ kind: Kind; item: Fw | Of | null } | null>(null);
   const [show, setShow] = useState<"all" | Kind>("all");
-  const offerName = (id: string) => lib.data?.offers.find((o) => o.id === id)?.name;
+  const d = lib.data;
+  const offers = d?.offers.map((o, i) => <OfferCard key={o.id} o={o} i={i} usedIn={d.frameworks.filter((f) => f.framework_offers.some((x) => x.offer_id === o.id)).length} onEdit={() => setEdit({ kind: "offer", item: o })} />) ?? [];
+  const frameworks = d?.frameworks.map((f, i) => <FrameworkCard key={f.id} f={f} i={i} usage={d.usage.get(f.id)} onEdit={() => setEdit({ kind: "framework", item: f })}
+    offers={f.framework_offers.flatMap((x) => d.offers.find((o) => o.id === x.offer_id)?.name ?? [])} />) ?? [];
+  // both kinds: offers left, frameworks right; one kind: spread over both columns
+  const list = show === "offer" ? offers : frameworks;
+  const cols = show === "all" && offers.length && frameworks.length ? [offers, frameworks] : show === "all" ? [[...offers, ...frameworks]] : [list.filter((_, i) => i % 2 === 0), list.filter((_, i) => i % 2 === 1)];
 
   return (
     <>
-      <main className="page">
-        <PageHead kicker="Knowledge" title="Library">
-          <button className="hud-btn" onClick={() => setEdit({ kind: "offer", item: null })}>+ Add offer</button>
-          <button className="hud-btn pri" onClick={() => setEdit({ kind: "framework", item: null })}>+ Add framework</button>
+      <main className="page pg">
+        <PageHead title="Library" sub="Your offers and frameworks: the things you sell and how you sell them.">
+          <button className="hud-btn" onClick={() => setEdit({ kind: "framework", item: null })}>+ Framework</button>
+          <button className="hud-btn pri" onClick={() => setEdit({ kind: "offer", item: null })}>+ Offer</button>
         </PageHead>
         <ErrorLine>{lib.error}</ErrorLine>
         {lib.loading && <Loading />}
-        {lib.data && (
+        {d && (
           <>
             <Seg<"all" | Kind> label="Show" value={show} onChange={setShow}
-              options={[["all", `All ${lib.data.frameworks.length + lib.data.offers.length}`], ["framework", `Frameworks ${lib.data.frameworks.length}`], ["offer", `Offers ${lib.data.offers.length}`]]} />
-            {show !== "offer" && lib.data.frameworks.length === 0 && <p className="empty">No frameworks yet. Use “+ Add framework”.</p>}
-            {show !== "framework" && lib.data.offers.length === 0 && <p className="empty">No offers yet. Use “+ Add offer”.</p>}
-            <div className="lib-grid">
-              {show !== "offer" && lib.data.frameworks.map((f, i) => {
-                const u = lib.data!.usage.get(f.id);
-                return (
-                  <article key={f.id} className="lib-card" style={{ animationDelay: `${Math.min(i, 10) * 50}ms` }}>
-                    <span className="meta"><Badge>Framework</Badge><span>used {u?.usage_count ?? 0}×</span>{u?.last_used && <span>last {fmtDate(u.last_used)}</span>}</span>
-                    <button className="title" onClick={() => f.note_id && openNote(f.note_id)}>{f.name}</button>
-                    {f.framework_offers.length > 0 && <span className="meta">{f.framework_offers.map((x) => <Badge key={x.offer_id} kind="neutral">{offerName(x.offer_id)}</Badge>)}</span>}
-                    {f.description && <span className="excerpt clamp">{f.description}</span>}
-                    <AiSummary text={f.ai_summary} />
-                    <span className="actions"><button className="hud-btn" onClick={() => setEdit({ kind: "framework", item: f })}>Edit</button></span>
-                  </article>
-                );
-              })}
-              {show !== "framework" && lib.data.offers.map((o, i) => (
-                <article key={o.id} className="lib-card" style={{ animationDelay: `${Math.min(i, 10) * 50}ms` }}>
-                  <span className="meta"><Badge kind="ok">Offer</Badge>{o.price_range && <Badge kind="neutral">{o.price_range}</Badge>}</span>
-                  <button className="title" onClick={() => o.note_id && openNote(o.note_id)}>{o.name}</button>
-                  {o.description && <span className="excerpt clamp">{o.description}</span>}
-                  <AiSummary text={o.ai_summary} />
-                  <span className="actions"><button className="hud-btn" onClick={() => setEdit({ kind: "offer", item: o })}>Edit</button></span>
-                </article>
-              ))}
-            </div>
+              options={[["all", `All ${d.frameworks.length + d.offers.length}`], ["offer", `Offers ${d.offers.length}`], ["framework", `Frameworks ${d.frameworks.length}`]]} />
+            {show !== "offer" && d.frameworks.length === 0 && <p className="empty">No frameworks yet. Use “+ Framework”.</p>}
+            {show !== "framework" && d.offers.length === 0 && <p className="empty">No offers yet. Use “+ Offer”.</p>}
+            <div className="lib">{cols.map((c, i) => <div key={`${show}${i}`} className="lib-col">{c}</div>)}</div>
           </>
         )}
       </main>

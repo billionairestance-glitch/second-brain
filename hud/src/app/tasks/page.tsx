@@ -1,14 +1,15 @@
 "use client";
-import { useState, type DragEvent } from "react";
-import { HudPanel } from "@/components/hud/HudPanel";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import { Badge, Drawer, ErrorLine, ExtLink, Loading, PageHead, Seg } from "@/components/ui/ui";
 import { ProjectForm, TaskEditor } from "@/components/tasks/forms";
+import { ProjectCard } from "@/components/tasks/ProjectCard";
 import { useBrain } from "@/lib/brain/BrainProvider";
 import { localDay } from "@/lib/brain/hooks";
 import { sb } from "@/lib/supabase";
 import { must, useLoad } from "@/lib/app/useLoad";
 import { nameOf, STATUSES, useClients, useProjects, useTasks, type Project, type Task } from "@/lib/app/data";
-import { fmtDate } from "@/lib/app/fmt";
+import { count, fmtDate } from "@/lib/app/fmt";
 
 type DrawerState =
   | { kind: "task"; task: Task | null; defaults: Partial<Task> }
@@ -21,14 +22,23 @@ const weekAgo = () => Date.now() - 7 * 86400e3;
 const isArchived = (t: Task) => t.status === "done" && (!t.completed_at || new Date(t.completed_at).getTime() <= weekAgo());
 
 export default function TasksPage() {
+  return <Suspense fallback={<main className="page pg"><Loading /></main>}><FromLink /></Suspense>;
+}
+/** Opening another client's or project's link while already here starts the page again with those filters. */
+function FromLink() {
+  const q = useSearchParams();
+  return <Tasks key={q.toString()} client={q.get("client") ?? ""} project={q.get("project") ?? ""} />;
+}
+
+function Tasks({ client, project }: { client: string; project: string }) {
   const clients = useClients();
   const projects = useProjects();
   const tasks = useTasks();
   const { pushToast, dataChanged } = useBrain();
-  const [view, setView] = useState<"board" | "list" | "archived" | "finished">("board");
-  // ?project=<id> (from a client's project list) preselects the project filter. Pages only render after the
+  const [view, setView] = useState<"list" | "board" | "archived" | "finished">("list");
+  // ?project=<id> / ?client=<id> (from a client's page) preselect the filters. Pages only render after the
   // client-side auth check, so reading location here never mismatches the static HTML.
-  const [f, setF] = useState(() => ({ client: "", project: new URLSearchParams(window.location.search).get("project") ?? "" }));
+  const [f, setF] = useState({ client, project });
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const others = useLoad(async () => must(await sb().from("v_open_action_items").select("*").eq("is_mine", false).limit(100)), []);
 
@@ -53,94 +63,72 @@ export default function TasksPage() {
   }
 
   const ctx = { clients: clients.data ?? [], projects: projects.data ?? [] };
+  const edit = (t: Task) => setDrawer({ kind: "task", task: t, defaults: {} });
+  const today = localDay();
+  const openTasks = shown.filter((t) => t.status !== "done"), late = openTasks.filter((t) => t.due_date && t.due_date < today).length;
+  const cards = (list: Project[]) => list.map((p, i) => <ProjectCard key={p.id} p={p} i={i} client={nameOf(ctx.clients, p.client_id)} tasks={all.filter((t) => t.project_id === p.id)} onOpen={() => setDrawer({ kind: "panel", id: p.id })} />);
+  const scope = f.client || f.project ? " for this filter" : "";
   return (
     <>
-      <main className="page">
-        <PageHead kicker="Work" title="Tasks & projects">
+      <main className="page pg">
+        <PageHead title="Tasks & projects" sub={tasks.data && projects.data && `${openTasks.length} open, ${late} overdue, ${count(activeProjects.length, "project")} running. Tick a task to finish it.`}>
+          <Seg<string> label="Task view" value={view} onChange={(v) => setView(v as "list" | "board")} options={[["list", "List"], ["board", "Board"]]} />
           <button className="hud-btn" onClick={() => setDrawer({ kind: "project", project: null, clientId: f.client || null })}>+ New project</button>
           <button className="hud-btn pri" onClick={() => setDrawer({ kind: "task", task: null, defaults: { client_id: f.client || null, project_id: f.project || null } })}>+ New task</button>
         </PageHead>
 
-        <div className="filters" role="group" aria-label="Task filters">
-          <Seg label="Task view" value={view} onChange={setView}
-            options={[["board", "Board"], ["list", "List"], ["archived", `Archived tasks ${archived.length}`], ["finished", `Finished projects ${finishedProjects.length}`]]} />
+        <div className="toolbar" role="group" aria-label="Task filters">
           <select aria-label="Client filter" value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })}><option value="">All clients</option>{ctx.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <select aria-label="Project filter" value={f.project} onChange={(e) => setF({ ...f, project: e.target.value })}><option value="">All projects</option>{ctx.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+          <button className="hud-btn ghost sm" aria-pressed={view === "archived"} onClick={() => setView(view === "archived" ? "list" : "archived")}>Archived tasks {archived.length}</button>
+          <button className="hud-btn ghost sm" aria-pressed={view === "finished"} onClick={() => setView(view === "finished" ? "list" : "finished")}>Finished projects {finishedProjects.length}</button>
         </div>
+        <ErrorLine>{tasks.error ?? projects.error}</ErrorLine>
+        {tasks.loading && <Loading />}
 
-        {(view === "board" || view === "list") && activeProjects.length > 0 && (
-          <HudPanel title="Projects" readout={`${activeProjects.length}`}>
-            <div className="projects">
-              {activeProjects.map((p) => {
-                const pt = all.filter((t) => t.project_id === p.id);
-                const d = pt.filter((t) => t.status === "done").length;
-                return (
-                  <button key={p.id} className="project" onClick={() => setDrawer({ kind: "panel", id: p.id })}>
-                    <span className="title">{p.name}</span>
-                    <span className="meta"><Badge>{nameOf(ctx.clients, p.client_id)}</Badge><Badge kind={p.status === "active" ? "ok" : "neutral"}>{p.status}</Badge>{p.end_date && <span>ends {fmtDate(p.end_date)}</span>}</span>
-                    <span className="meta">{pt.length - d} open · {d} done</span>
-                    <span className="bar"><span style={{ width: `${pt.length ? Math.round((d / pt.length) * 100) : 0}%` }} /></span>
-                  </button>
-                );
-              })}
+        {tasks.data && view === "list" && (
+          <div className="g-main">
+            <div className="card rise" style={{ "--i": 1 } as CSSProperties}>
+              <div className="card-h"><span className="lbl">Focus</span><span className="muted">{openTasks.length} open</span></div>
+              <Focus tasks={openTasks} ctx={ctx} today={today} open={edit} move={move} />
             </div>
-          </HudPanel>
+            <div className="stack">
+              {cards(activeProjects)}
+              {projects.data && activeProjects.length === 0 && <div className="card"><p className="empty">No projects running{scope}. Use “+ New project”.</p></div>}
+              <div className="card rise" style={{ "--i": 4 } as CSSProperties}>
+                <div className="card-h"><span className="lbl">Done lately</span><span className="muted">last 7 days</span></div>
+                {shown.filter((t) => t.status === "done").sort((a, b) => (b.completed_at ?? "").localeCompare(a.completed_at ?? "")).map((t) => <Row key={t.id} t={t} ctx={ctx} open={edit} move={move} />)}
+                {openTasks.length === shown.length && <p className="empty">Nothing finished this week.</p>}
+              </div>
+            </div>
+          </div>
         )}
-
-        {(view === "board" || view === "list") && (
-          <HudPanel title={view === "board" ? "Board" : "List"} readout={`${shown.filter((t) => t.status !== "done").length} open`}>
-            <ErrorLine>{tasks.error}</ErrorLine>
-            {tasks.loading && <Loading />}
-            {tasks.data && (view === "board"
-              ? <Board tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />
-              : <TaskList tasks={shown} ctx={ctx} open={(t) => setDrawer({ kind: "task", task: t, defaults: {} })} move={move} />)}
-          </HudPanel>
+        {tasks.data && view === "board" && (
+          <>
+            <Board tasks={shown} ctx={ctx} open={edit} move={move} />
+            {activeProjects.length > 0 && <div className="lib">{cards(activeProjects)}</div>}
+          </>
         )}
 
         {view === "archived" && (
-          <HudPanel title="Archived tasks" readout={`${archived.length}`}>
-            <p className="muted small" style={{ margin: "0 0 6px" }}>Done tasks move here 7 days after they were completed. Reopen one to put it back on the board.</p>
-            <ErrorLine>{tasks.error}</ErrorLine>
-            {tasks.loading && <Loading />}
-            {tasks.data && archived.length === 0 && <p className="empty">No archived tasks{f.client || f.project ? " for this filter" : ""}.</p>}
-            <div className="list">
-              {archived.map((t) => (
-                <div key={t.id} className="row-item">
-                  <button className="title" onClick={() => setDrawer({ kind: "task", task: t, defaults: {} })}>{t.title}</button>
-                  <span className="meta"><span>completed {t.completed_at ? fmtDate(t.completed_at.slice(0, 10)) : "(date unknown)"}</span>
-                    <Badge>{nameOf(ctx.clients, t.client_id)}</Badge><Badge kind="neutral">{nameOf(ctx.projects, t.project_id)}</Badge>{t.source === "call" && <Badge kind="neutral">from call</Badge>}</span>
-                  <span className="actions"><button className="hud-btn" onClick={() => move(t.id, "todo", null)}>Reopen</button></span>
-                </div>
-              ))}
-            </div>
-          </HudPanel>
+          <div className="card">
+            <div className="card-h"><span className="lbl">Archived tasks</span><span className="muted">{archived.length}</span></div>
+            <p className="muted">Done tasks move here 7 days after they were completed. Reopen one to put it back on the board.</p>
+            {tasks.data && archived.length === 0 && <p className="empty">No archived tasks{scope}.</p>}
+            {archived.map((t) => <Row key={t.id} t={t} ctx={ctx} open={edit} move={move}><button className="hud-btn sm" onClick={() => void move(t.id, "todo", null)}>Reopen</button></Row>)}
+          </div>
         )}
 
         {view === "finished" && (
-          <HudPanel title="Finished projects" readout={`${finishedProjects.length}`}>
-            <p className="muted small" style={{ margin: "0 0 6px" }}>Projects marked done. They no longer appear on the Deck timeline. Open one to see its tasks or reopen it.</p>
-            <ErrorLine>{projects.error}</ErrorLine>
-            {projects.data && finishedProjects.length === 0 && <p className="empty">No finished projects{f.client || f.project ? " for this filter" : ""}.</p>}
-            <div className="projects">
-              {finishedProjects.map((p) => {
-                const pt = all.filter((t) => t.project_id === p.id);
-                const d = pt.filter((t) => t.status === "done").length;
-                return (
-                  <button key={p.id} className="project" onClick={() => setDrawer({ kind: "panel", id: p.id })}>
-                    <span className="title">{p.name}</span>
-                    <span className="meta"><Badge>{nameOf(ctx.clients, p.client_id)}</Badge><Badge kind="ok">done</Badge>
-                      {(p.start_date || p.end_date) && <span>{fmtDate(p.start_date) || "…"} → {fmtDate(p.end_date) || "…"}</span>}</span>
-                    <span className="meta">{d} of {pt.length} task(s) done</span>
-                    <span className="bar"><span style={{ width: `${pt.length ? Math.round((d / pt.length) * 100) : 0}%` }} /></span>
-                  </button>
-                );
-              })}
-            </div>
-          </HudPanel>
+          <>
+            <p className="muted">Projects marked done. They no longer appear on the Deck timeline. Open one to see its tasks or reopen it.</p>
+            {projects.data && finishedProjects.length === 0 && <p className="empty">No finished projects{scope}.</p>}
+            <div className="lib">{cards(finishedProjects)}</div>
+          </>
         )}
 
         {(others.data?.length ?? 0) > 0 && (
-          <details className="hud-panel others">
+          <details className="card others">
             <summary className="micro">Action items owned by others ({others.data!.length})</summary>
             <div className="list">
               {others.data!.map((a, i) => (
@@ -193,12 +181,50 @@ function TaskMeta({ t, ctx }: { t: Task; ctx: Ctx }) {
   );
 }
 
-/** Drag cards between columns (HTML5 DnD, same position maths as the classic board); click a card to edit (keyboard path). */
-function Board({ tasks, ctx, open, move }: { tasks: Task[]; ctx: Ctx; open: (t: Task) => void; move: (id: string, s: string, p: number | null) => void }) {
+/** "Growth Sprint · Northwind · due 9 Dec" */
+function metaOf(t: Task, ctx: Ctx, today = localDay()) {
+  const late = t.status !== "done" && !!t.due_date && t.due_date < today;
+  return [t.status === "in_progress" && "In progress", nameOf(ctx.projects, t.project_id), nameOf(ctx.clients, t.client_id), t.source === "call" && "from a call",
+    t.status === "done" ? t.completed_at && `done ${fmtDate(t.completed_at)}` : t.due_date && `${late ? "was due" : "due"} ${fmtDate(t.due_date)}`].filter(Boolean).join(" · ") || "No project or date";
+}
+type Act = { ctx: Ctx; open: (t: Task) => void; move: (id: string, s: string, p: number | null) => Promise<void> };
+
+function Row({ t, ctx, open, move, children }: Act & { t: Task; children?: ReactNode }) {
+  const done = t.status === "done";
+  return (
+    <div className={`trow${done ? " done" : ""}`}>
+      <input type="checkbox" className="chk" checked={done} aria-label={`Mark "${t.title}" ${done ? "not done" : "done"}`} onChange={(e) => void move(t.id, e.target.checked ? "done" : "todo", null)} />
+      <button onClick={() => open(t)}><b>{t.title}</b><small>{metaOf(t, ctx)}</small></button>
+      {children}
+    </div>
+  );
+}
+
+/** Open tasks by urgency. */
+function Focus({ tasks, today, ...act }: Act & { tasks: Task[]; today: string }) {
+  const week = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 86400e3).toISOString().slice(0, 10);
+  const by = (fn: (t: Task) => boolean) => tasks.filter(fn).sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? "") || a.position - b.position);
+  const groups: [string, string, Task[]][] = [
+    ["Overdue", "err", by((t) => !!t.due_date && t.due_date < today)],
+    ["This week", "warn", by((t) => !!t.due_date && t.due_date >= today && t.due_date <= week)],
+    ["Later", "acc", by((t) => !!t.due_date && t.due_date > week)],
+    ["Anytime", "", by((t) => !t.due_date)],
+  ];
+  if (!tasks.length) return <p className="empty">No open tasks. Use “+ New task”.</p>;
+  return groups.filter((g) => g[2].length).map(([label, dot, list]) => (
+    <div key={label} className="tgroup">
+      <div className="tg-h"><span className={`dt ${dot}`} />{label}<small>{list.length}</small></div>
+      {list.map((t) => <Row key={t.id} t={t} {...act} />)}
+    </div>
+  ));
+}
+
+/** Drag cards between columns (HTML5 DnD), or use the buttons on a card; click its title to edit. */
+function Board({ tasks, ctx, open, move }: Act & { tasks: Task[] }) {
   const [over, setOver] = useState<string | null>(null);
   return (
     <div className="board">
-      {STATUSES.map(([st, label]) => {
+      {STATUSES.map(([st, label], c) => {
         const list = tasks.filter((t) => t.status === st).sort((a, b) => a.position - b.position);
         const drop = (e: DragEvent) => {
           e.preventDefault();
@@ -212,48 +238,22 @@ function Board({ tasks, ctx, open, move }: { tasks: Task[]; ctx: Ctx; open: (t: 
             : others.length ? others[others.length - 1].position + 1 : Date.now() / 1000;
           const t = tasks.find((x) => x.id === id);
           if (t && t.status === st && t.position === pos) return;
-          move(id, st, pos);
+          void move(id, st, pos);
         };
         return (
-          <div key={st} className={`bcol${over === st ? " over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(st); }} onDragLeave={() => setOver(null)} onDrop={drop}>
-            <div className="col-head"><span>{label}</span><span className="muted">{list.length}</span></div>
-            <div className="col-body">
-              {list.length === 0 && <p className="empty small">Drop here</p>}
-              {list.map((t) => (
-                <button key={t.id} data-id={t.id} className={`task-card ${t.status}`} draggable
-                  onDragStart={(e) => { e.dataTransfer.setData("text/plain", t.id); e.dataTransfer.effectAllowed = "move"; }}
-                  onClick={() => open(t)}>
-                  <span className="title">{t.title}</span>
-                  <TaskMeta t={t} ctx={ctx} />
-                  {t.description && <span className="excerpt clamp">{t.description}</span>}
-                </button>
-              ))}
-            </div>
+          <div key={st} className={`bcol rise${over === st ? " over" : ""}`} style={{ "--i": c + 1 } as CSSProperties} onDragOver={(e) => { e.preventDefault(); setOver(st); }} onDragLeave={() => setOver(null)} onDrop={drop}>
+            <div className="card-h"><span className="lbl">{label}</span><span className="muted">{list.length}</span></div>
+            {list.length === 0 && <p className="empty small">Drop here</p>}
+            {list.map((t) => (
+              <div key={t.id} data-id={t.id} className={`bcard${st === "done" ? " done" : ""}`} draggable
+                onDragStart={(e) => { e.dataTransfer.setData("text/plain", t.id); e.dataTransfer.effectAllowed = "move"; }}>
+                <button className="open" onClick={() => open(t)}><b>{t.title}</b><small>{metaOf(t, ctx)}</small></button>
+                <div className="bmove">{STATUSES.filter(([k]) => k !== st).map(([k, name]) => <button key={k} className="hud-btn sm ghost" onClick={() => void move(t.id, k, null)} aria-label={`Move "${t.title}" to ${name}`}>{name}</button>)}</div>
+              </div>
+            ))}
           </div>
         );
       })}
-    </div>
-  );
-}
-
-function TaskList({ tasks, ctx, open, move }: { tasks: Task[]; ctx: Ctx; open: (t: Task) => void; move: (id: string, s: string, p: number | null) => void }) {
-  const sorted = [...tasks].sort((a, b) =>
-    Number(a.status === "done") - Number(b.status === "done") || (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999") || a.position - b.position);
-  if (!sorted.length) return <p className="empty">No tasks match.</p>;
-  return (
-    <div className="list">
-      {sorted.map((t) => (
-        <div key={t.id} className={`row-item with-check${t.status === "done" ? " done" : ""}`}>
-          <input type="checkbox" className="chk" checked={t.status === "done"} aria-label={`Mark "${t.title}" ${t.status === "done" ? "not done" : "done"}`}
-            onChange={(e) => move(t.id, e.target.checked ? "done" : "todo", null)} />
-          <span className="main">
-            <button className="title" onClick={() => open(t)}>{t.title}</button>
-            <span className="meta"><Badge kind="neutral">{STATUSES.find((s) => s[0] === t.status)?.[1]}</Badge></span>
-            <TaskMeta t={t} ctx={ctx} />
-            {t.description && <span className="excerpt clamp">{t.description}</span>}
-          </span>
-        </div>
-      ))}
     </div>
   );
 }

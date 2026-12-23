@@ -1,0 +1,97 @@
+/* ============================================================
+   Knowledge map (Galaxy / Planetary). Values, timings and keyframes follow design-reference/DeckFinal.html.
+   Lines, dust, discs and the core are drawn on a canvas by components/cosmos/render.ts; the notes and labels here are buttons it moves.
+   ============================================================ */
+.gx { position: relative; width: 100%; height: 100%; overflow: hidden; cursor: grab; user-select: none; touch-action: pan-y; background: radial-gradient(ellipse at 50% 56%, #0b0818 0, #06050d 55%, #030308 100%); }
+.gx.drag, .gx.drag * { cursor: grabbing !important; }
+.gx i, .gx em { font-style: normal; }
+.gx-wait { position: absolute; left: 50%; top: 55%; transform: translate(-50%, -50%); margin: 0; font-size: 13px; color: var(--mu); }
+
+/* sky */
+.gx-sky { position: absolute; inset: -12%; pointer-events: none; animation: fx-blink 6s ease-in-out infinite; transition: transform 3.4s cubic-bezier(.45, .05, .2, 1);
+  background:
+    radial-gradient(1px 1px at 22px 34px, rgba(255, 255, 255, .55), transparent) 0 0 / 173px 151px,
+    radial-gradient(1px 1px at 120px 90px, rgba(190, 200, 255, .5), transparent) 0 0 / 257px 223px,
+    radial-gradient(1.4px 1.4px at 70px 160px, rgba(255, 210, 235, .5), transparent) 0 0 / 331px 307px,
+    radial-gradient(520px 420px at 88% 12%, rgba(170, 30, 70, .17), transparent 70%),
+    radial-gradient(520px 460px at 10% 34%, rgba(30, 120, 130, .13), transparent 70%),
+    radial-gradient(640px 480px at 14% 88%, rgba(80, 60, 200, .15), transparent 70%),
+    radial-gradient(560px 460px at 92% 84%, rgba(30, 110, 140, .13), transparent 70%); }
+.gx.has-f .gx-sky { transform: scale(1.22); }
+@keyframes fx-blink { 50% { opacity: .78; } }
+
+.gx-c { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.gx-pts { position: absolute; inset: 0; z-index: 1; isolation: isolate; }
+.nd { position: absolute; left: 0; top: 0; width: 0; height: 0; transform: translate(-999px, 0); will-change: transform; }
+
+/* notes */
+.nd .star { position: absolute; left: -20.5px; top: -20.5px; width: 41px; height: 41px; padding: 16px; border: 0; background: none; cursor: pointer; font: inherit; color: #fff; transition: opacity .35s; }
+.nd .star i { display: block; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0, var(--sc) 55%, color-mix(in srgb, var(--sc) 55%, #000) 100%); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--sc) 55%, transparent); transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
+.nd.hub .star { left: -24px; top: -24px; width: 48px; height: 48px; }
+.nd.hub .star i { width: 16px; height: 16px; }
+.nd .star em { position: absolute; left: 31px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 12px; color: rgba(255, 255, 255, .85); opacity: 0; transition: opacity .3s; pointer-events: none; text-shadow: 0 0 8px #05050c, 0 0 10px #05050c; }
+.nd.hub .star em { left: 38px; }
+.nd .star em small { margin-left: 6px; font-family: var(--f-mono); font-size: 10px; color: rgba(255, 255, 255, .5); }
+.nd .star:is(:hover, :focus-visible) em { opacity: 1; }
+.nd .star:focus-visible, .gstar:focus-visible { outline: 1px solid var(--focus); outline-offset: -8px; border-radius: 14px; }
+.k-call { --sc: #ece9ff; } .k-person { --sc: #a493ff; } .k-client { --sc: #a493ff; } .k-offer { --sc: #ffb86b; } .k-task { --sc: #5fd39a; } .k-late { --sc: #ff5f82; }
+.k-person.hub { --sc: #5fd3ff; }
+.star.flash i { animation: star-flash .7s ease-in-out 4; }
+@keyframes star-flash { 50% { transform: scale(2.2); box-shadow: 0 0 26px 10px #fff; } }
+
+/* group points */
+.gstar { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 30px; transform: translate(-50%, calc(-30px - 11px)); border: 0; background: none; cursor: pointer; font: inherit; color: #fff; transition: opacity .35s; }
+.gstar i { display: block; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0, var(--gc) 50%, color-mix(in srgb, var(--gc) 60%, #000) 100%); box-shadow: 0 0 22px 6px color-mix(in srgb, var(--gc) 45%, transparent); transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s; }
+.gstar em { font-family: var(--f-display); font-size: 15px; font-weight: 600; white-space: nowrap; text-shadow: 0 0 14px rgba(5, 5, 10, .95); }
+.gstar em small { margin-left: 6px; font-family: var(--f-mono); font-size: 11px; font-weight: 400; color: var(--gc); }
+.gp.lit .gstar i { transform: scale(1.5); box-shadow: 0 0 44px 16px color-mix(in srgb, var(--gc) 80%, transparent), 0 0 0 2px color-mix(in srgb, var(--gc) 40%, transparent); }
+.gp.lit .gstar em { text-shadow: 0 0 12px var(--gc), 0 0 14px rgba(5, 5, 10, .95); }
+
+/* hover or zoom on a group, and a selected note: everything else steps back */
+.gx.has-g .nd:not(.gp, .lit) .star { opacity: .2; }
+.gx.has-sel .nd:not(.gp, .lit) .star { opacity: .25; }
+.gx.has-g .gp:not(.lit) .gstar { opacity: .35; }
+.gx .nd.lit .star em { opacity: 1; color: #fff; }
+.gx .nd.off :is(.star, .gstar) { opacity: 0 !important; pointer-events: none; }
+.gx .nd.lit.mute .star:not(:hover, :focus-visible) em { opacity: 0; }
+.gx .nd.lit .star i { transform: scale(1.35); }
+
+/* ---------- planetary ---------- */
+.gx.v-planetary .gstar { padding: 10px 14px; }
+.gx.v-planetary .gstar i { display: none; }
+.gx.v-planetary .gstar em { font-family: inherit; font-size: 14px; font-weight: 500; color: #f1f0fb; text-align: center; text-shadow: 0 0 8px #05050c, 0 0 10px #05050c; }
+.gx.v-planetary .gstar em small { display: block; margin: 2px 0 0; font: 400 11px/1.3 var(--f-ui); color: rgba(185, 185, 210, .8); }
+.gx.v-planetary .nd .star i { background: #c4baff; box-shadow: 0 0 8px 2px rgba(170, 155, 255, .6); }
+.gx.v-planetary .nd.k-hot .star i { background: #ff6a8a; box-shadow: 0 0 9px 3px rgba(255, 60, 100, .75); }
+.gx.v-planetary .nd.hub .star i { width: 11px; height: 11px; margin: 2.5px; }
+.gx.v-planetary.has-g .gp:not(.lit) .gstar { opacity: .3; }
+
+/* ---------- controls ---------- */
+.o-hud { position: absolute; z-index: 3; display: flex; align-items: center; gap: 12px; font-size: 12px; cursor: default; }
+.o-hud.bl { left: 258px; bottom: 30px; gap: 10px; padding: 7px 10px; border-radius: 8px; background: rgba(13, 12, 22, .55); font-family: var(--f-mono); font-size: 11.5px; color: var(--mu); pointer-events: none; }
+.o-hud.bl b { color: #fff; font-weight: 500; }
+.o-hud.br { right: 30px; bottom: 28px; gap: 8px; }
+.o-hud.fb { left: 50%; top: 22px; transform: translateX(-50%); padding: 6px 14px 6px 6px; border-radius: 12px; background: rgba(13, 12, 22, .86); box-shadow: 0 0 0 1px rgba(220, 215, 255, .12) inset; white-space: nowrap; animation: fb-in .5s 2.6s cubic-bezier(.2, .8, .2, 1) both; }
+.o-hud.fb { top: 72px; left: calc(50% + 70px); }
+@media (max-width: 1400px) { .gx .o-hud.fb { top: auto; bottom: 84px; } }
+.o-hud.fb span { display: flex; flex-direction: column; line-height: 1.3; } .o-hud.fb b { font-size: 13.5px; font-weight: 600; color: #fff; } .o-hud.fb small { font-size: 11.5px; color: var(--mu); }
+@keyframes fb-in { from { opacity: 0; transform: translate(-50%, -10px); } }
+.seg-s { display: inline-flex; padding: 2px; margin-right: 4px; border-radius: 99px; background: rgba(13, 12, 22, .72); box-shadow: 0 0 0 1px rgba(220, 215, 255, .12) inset; }
+.seg-s button, .btn-s { min-height: 30px; padding: 0 13px; border: 0; border-radius: 99px; background: none; color: var(--mu); font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: color .15s, background .15s; }
+.seg-s button:hover { color: #fff; } .seg-s button.on { color: #fff; background: rgba(139, 124, 255, .28); }
+.btn-s { min-height: 32px; color: #fff; background: rgba(13, 12, 22, .72); box-shadow: 0 0 0 1px rgba(220, 215, 255, .16) inset; }
+.btn-s:hover { background: rgba(139, 124, 255, .22); }
+@media (max-width: 1000px) { .o-hud.bl { display: none; } }
+
+/* ---------- intros: replayed on load and on every view switch, because each view mounts fresh (the drawn parts run theirs in render.ts) ---------- */
+@keyframes star-in { from { opacity: 0; scale: .2; } to { opacity: 1; scale: 1; } }
+@keyframes gx-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pv-warp { 0% { transform: scale(.45); opacity: .25; } 100% { transform: scale(1); opacity: 1; } }
+.gx.v-galaxy .nd :is(.star, .gstar) { animation: star-in .6s cubic-bezier(.2, .9, .3, 1.2) var(--d) backwards; }
+.gx.v-planetary .gx-sky { animation: fx-blink 6s ease-in-out infinite, pv-warp 3.6s cubic-bezier(.1, .72, .16, 1) backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gx, .gx * { animation: none !important; transition-duration: .01s !important; }
+}
+/* zoomed in, the map runs on to the left edge: fade it out before it reaches the menu text */
+@media (min-width: 901px) { .gx.has-f .gx-c { -webkit-mask-image: linear-gradient(90deg, transparent 225px, #000 262px); mask-image: linear-gradient(90deg, transparent 225px, #000 262px); } }

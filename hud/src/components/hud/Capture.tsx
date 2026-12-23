@@ -12,11 +12,12 @@ const typing = (t: EventTarget | null) => {
 
 /**
  * The Capture drawer, mounted once for the whole app. The draft lives here, so closing the drawer or a failed
- * save keeps the typed text. On success: close, toast, and bump BrainProvider.version (Recently added, Calls reload).
+ * save keeps the typed text. On success the form empties, the drawer says so, and the pages reload their data.
  */
 export function CaptureDrawer() {
-  const { captureOpen, setCaptureOpen, pushToast, dataChanged } = useBrain();
-  const [draft, setDraft] = useState(emptyDraft);
+  const { captureOpen, setCaptureOpen, dataChanged } = useBrain();
+  const [draft, setDraft] = useState(() => emptyDraft());
+  const [saved, setSaved] = useState<{ text: string; client: boolean } | null>(null);
   const clients = useClients();
 
   useEffect(() => {
@@ -31,9 +32,12 @@ export function CaptureDrawer() {
   }, [setCaptureOpen]);
 
   return (
-    <Drawer open={captureOpen} onClose={() => setCaptureOpen(false)} title="Capture a note">
-      <CaptureForm clients={clients.data ?? []} draft={draft} setDraft={setDraft}
-        onSaved={(m) => { setDraft(emptyDraft()); setCaptureOpen(false); pushToast({ level: "info", title: m }); dataChanged(); }} />
+    <Drawer open={captureOpen} onClose={() => { setCaptureOpen(false); setSaved(null); }} title="Capture a note" className="capture-sheet">
+      <div className="pg">
+        <p className="ps cap-sub">Drop in anything: a transcript, a quick thought, a link. Secrets like API keys are removed before saving.</p>
+        <CaptureForm clients={clients.data ?? []} draft={draft} setDraft={setDraft} saved={saved}
+          onSaved={(m) => { setSaved(m); if (m) { setDraft(emptyDraft(draft.mode)); dataChanged(); } }} />
+      </div>
     </Drawer>
   );
 }

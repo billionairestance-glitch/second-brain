@@ -12,7 +12,7 @@ type Row = { id: string; name: string; status: string; start_date: string | null
 
 const DAY = 86_400_000;
 const dayNum = (d: string) => Math.round(Date.parse(`${d}T00:00:00Z`) / DAY);
-const STATUS_COLOR: Record<string, string> = { active: "#3FC8FF", paused: "#FFB547", done: "#3BE38E" };
+const STATUS_COLOR: Record<string, string> = { active: "#8B7CFF", paused: "#F5B14C", done: "#5FD39A" };
 
 /** Gantt of every project that isn't done (projects.start_date → end_date), task progress inside each bar, a line for today. */
 export function ProjectGantt({ index }: { index?: number }) {
@@ -34,6 +34,7 @@ export function ProjectGantt({ index }: { index?: number }) {
   const today = localDay();
   const all = q.data?.projects ?? [];
   const dated = all.filter((p) => p.start_date && p.end_date && p.end_date >= p.start_date);
+  const rows = dated.slice(0, 2); // the card shows the first two; the rest are one click away
   const undated = all.filter((p) => !dated.includes(p));
 
   // range: first start → last end (and today), widened to whole months
@@ -56,7 +57,7 @@ export function ProjectGantt({ index }: { index?: number }) {
   const todayN = dayNum(today);
 
   return (
-    <HudPanel title="PROJECT TIMELINE" readout={q.data ? `${all.length} PROJECT${all.length === 1 ? "" : "S"}` : "—"} index={index} className="gantt-panel">
+    <HudPanel title="Project timeline" readout={q.data ? `${all.length} project${all.length === 1 ? "" : "s"}` : "—"} index={index} className="gantt-panel">
       <ErrorLine>{q.error}</ErrorLine>
       {q.data && all.length === 0 && <Empty>No active or paused projects. Finished ones are under Tasks &amp; projects › Finished projects.</Empty>}
       {dated.length > 0 && (
@@ -64,14 +65,14 @@ export function ProjectGantt({ index }: { index?: number }) {
           <div className="g-row g-head" role="row">
             <span className="g-label micro" role="columnheader">PROJECT</span>
             <div className="g-track" role="columnheader" aria-label="Timeline">
-              {months.map((m) => <span key={m.at} className="g-month" style={{ left: pct(m.at) }}>{m.label}</span>)}
+              {months.filter((_, k) => k % Math.ceil(months.length / 4) === 0).map((m) => <span key={m.at} className="g-month" style={{ left: pct(m.at) }}>{m.label}</span>)}
             </div>
           </div>
-          {dated.map((p, i) => {
+          {rows.map((p, i) => {
             const a = dayNum(p.start_date!), b = dayNum(p.end_date!) + 1; // end date is inclusive
             const pr = q.data!.prog.get(p.id);
             const late = p.status !== "done" && p.end_date! < today;
-            const color = late ? "#FF5D6C" : STATUS_COLOR[p.status] ?? "#3FC8FF";
+            const color = late ? "#FF6B8A" : STATUS_COLOR[p.status] ?? "#8B7CFF";
             const when = `${fmtDate(p.start_date)} → ${fmtDate(p.end_date)}`;
             return (
               <div key={p.id} className="g-row" role="row">
@@ -88,13 +89,14 @@ export function ProjectGantt({ index }: { index?: number }) {
                     <span className="g-text">{when}{pr ? ` · ${pr.done}/${pr.n}` : ""}</span>
                   </Link>
                   {todayN >= lo && todayN < hi && <span className="g-today" style={{ left: pct(todayN) }} aria-hidden />}
-                  {i === dated.length - 1 && todayN >= lo && todayN < hi && <span className="g-today-label" style={{ left: pct(todayN) }} aria-hidden>TODAY</span>}
+                  {i === rows.length - 1 && todayN >= lo && todayN < hi && <span className="g-today-label" style={{ left: pct(todayN) }} aria-hidden>TODAY</span>}
                 </div>
               </div>
             );
           })}
         </div>
       )}
+      {dated.length > rows.length && <Link className="linkish small" href="/tasks/">+{dated.length - rows.length} more on Tasks &amp; projects</Link>}
       {undated.length > 0 && (
         <p className="muted small" style={{ margin: "8px 0 0" }}>
           Missing dates:{" "}

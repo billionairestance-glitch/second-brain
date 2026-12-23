@@ -1,7 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { sb } from "@/lib/supabase";
-import { Orb } from "@/components/ui/ui";
+import { CoreOrb } from "@/components/cosmos/CoreOrb";
 
 /** Same sign-in as the classic app: Supabase email + password. */
 export default function LoginPage() {
@@ -22,7 +22,7 @@ export default function LoginPage() {
   return (
     <main className="login">
       <form onSubmit={submit} autoComplete="on" className="hud-panel">
-        <Orb busy={busy} size={200} />
+        <CoreOrb busy={busy} size={200} />
         <div style={{ textAlign: "center" }}>
           <h1 className="page-title" style={{ margin: 0 }}>Second Brain</h1>
           <p className="muted" style={{ margin: "4px 0 0" }}>Sign in with your Supabase account.</p>

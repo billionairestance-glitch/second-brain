@@ -34,7 +34,7 @@ forwarded by a static redirect page (`hud/public/classic/index.html`).
 
 | Page | What it shows (all live from Supabase, owner-only via RLS) |
 |---|---|
-| `/` Command Deck + Holo Core | One page. Middle: the Holo Core map, a radial knowledge map with 5 sectors (calls, people, clients, offers + frameworks, actions) built from real rows, around a rotating particle core (one particle per chunk). Drag the core or any node and it springs back home with a bounce (the rotation and bounce play even with reduced motion, by choice). Click a hub for FOCUS view; keys Tab / Enter / Esc / ← →. Below the map: Ask (Enter) with cited answers (cited nodes flash), and the 503 "AI CORE OFFLINE" fallback with sources and "Search instead". Left: priority queue (tasks plus your action items, toggles persist), gauges (embedded / summarized / topic-tagged), memory density. Right: node analysis with ANALYZE (scoped `ask`) and OPEN, legend, directory. Bottom: 30-day capture timeline. Raw pipeline events stay on `/logs/` (not in the menu; open it by URL); `/core/` redirects here |
+| `/` Command Deck | The knowledge map fills the window in two views, Galaxy and Planetary: one dot per note, client, offer and task, linked from real rows. Drag to spin (the planet stays in place), click a group to zoom, click a note for its details. Right: System health (tab memory and frame rate, database CPU and memory via `system-metrics`, latest events). Below: Ask, next call, tasks, timeline. Phones get a list instead of the map. Raw pipeline events stay on `/logs/` (opened from the owner row in the menu); `/core/` redirects here |
 | `/logs/` (not in the menu) | Last 300 `ingest_log` rows, filter by level |
 | `/login/` | Email + password sign-in (same Supabase account) |
 
@@ -208,12 +208,12 @@ the fake Northwind seed data stays in place.
 ```
 SOP.md                       how to use it day to day
 supabase/migrations/         migrations, applied in order (also applied live via MCP)
-supabase/functions/          ingest, auto-tag, nightly-update, embed-worker, search, ask, pre-call-brief, weekly-review
+supabase/functions/          ingest, auto-tag, nightly-update, embed-worker, search, ask, pre-call-brief, weekly-review, system-metrics
 supabase/functions/_shared/  scanner, chunker, embeddings, tags, auto-tag, Gemini client (ai.ts), search, adapters,
                              fallback summary, weekly review
 supabase/functions/_tests/   local unit tests (node <file>): scanner_chunker, fathom, summary
 supabase/types/              generated TypeScript types
-hud/                         HUD front end (Next.js static export): src/app pages, src/components/{hud,deck,core}, src/lib/brain
+hud/                         HUD front end (Next.js static export): src/app pages, src/components/{hud,deck,cosmos}, src/lib/brain
 ```
 
 ## Fix log (2026-12-03)

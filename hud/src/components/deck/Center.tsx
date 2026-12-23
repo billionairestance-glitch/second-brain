@@ -1,47 +1,33 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { takeHandOff } from "@/lib/app/handoff";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { localDay, OWNER_NAME, TZ, useMyActions, useNextCall, usePeople } from "@/lib/brain/hooks";
+import { OWNER_NAME, useNextCall, usePeople } from "@/lib/brain/hooks";
 import { runAsk, runSearch, type AskOutcome, type Citation } from "@/lib/brain/ask";
+import type { MapView } from "../cosmos/layout";
+import { Icon } from "../hud/Header";
 import { HudPanel } from "../hud/HudPanel";
 import { Waveform } from "../hud/fx/Waveform";
-import { useScramble, useTypewriter } from "../hud/fx/text";
+import { useTypewriter } from "../hud/fx/text";
 
-function greetingWord() {
-  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hour12: false }).format(new Date()));
-  return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-}
-
-export function Greeting() {
-  const [word, setWord] = useState("Hello");
-  useEffect(() => {
-    const id = setTimeout(() => setWord(greetingWord()), 0);
-    return () => clearTimeout(id);
-  }, []);
-  const text = useScramble(`${word}, ${OWNER_NAME}.`);
-  const { items } = useMyActions();
-  const next = useNextCall();
-  const { snap } = useBrain();
-  const today = localDay();
-  const open = items.filter((i) => !i.done);
-  const due = open.filter((i) => i.due && i.due <= today).length;
-  const parts: ReactNode[] = [];
-  if (snap) {
-    parts.push(due > 0 ? <><b>{due}</b> action{due === 1 ? "" : "s"} due today or overdue</> : <><b>{open.length}</b> open action{open.length === 1 ? "" : "s"} for you</>);
-    if (next) parts.push(<><b>{next.title}</b> is next</>);
-  }
+/** Deck greeting: name and what the map shows. */
+export function Greeting({ view }: { view: MapView }) {
   return (
-    <div>
-      <h2 className="greet" aria-label={`${word}, ${OWNER_NAME}.`}>{text}</h2>
-      <p className="status-line">{snap ? parts.map((p, i) => <span key={i}>{i > 0 && " · "}{p}</span>) : "Linking memory core…"}</p>
-    </div>
+    <section className="hello">
+      <h1>Welcome back, {OWNER_NAME}</h1>
+      <p className="sub">{view === "planetary" ? "Each disc is a note. Drag to spin, click a group to zoom." : "Each star is a note. Drag to turn, click a group to zoom."}</p>
+    </section>
   );
 }
 
 type SR = { start(): void; stop(): void; abort(): void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
 
-/** Command input + mic + waveform + suggestions + response. Enter → ask. */
-export function Command({ greeting = true }: { greeting?: boolean }) {
+const MIC = "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3";
+const SEND = "M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z";
+const SPARK = "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z";
+
+/** Ask box: input, mic, response; Enter asks. On the Ask page also the waveform and suggestions (`composer` is the Deck's compact form). */
+export function Command({ composer = false }: { composer?: boolean }) {
   const { busy, setBusy, setCited, snap } = useBrain();
   const [q, setQ] = useState("");
   const [out, setOut] = useState<AskOutcome | null>(null);
@@ -55,9 +41,12 @@ export function Command({ greeting = true }: { greeting?: boolean }) {
 
   useEffect(() => {
     const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
-    const id = setTimeout(() => setMicOk(!!(w.SpeechRecognition || w.webkitSpeechRecognition)), 0);
+    const id = setTimeout(() => {
+      setMicOk(!!(w.SpeechRecognition || w.webkitSpeechRecognition));
+      if (!composer) setQ((x) => x || (takeHandOff("ask") ?? "")); // a question drafted on another page
+    }, 0);
     return () => clearTimeout(id);
-  }, []);
+  }, [composer]);
 
   const suggestions = useMemo(() => {
     if (!snap) return [];
@@ -132,20 +121,17 @@ export function Command({ greeting = true }: { greeting?: boolean }) {
 
   return (
     <>
-      <Waveform active={busy || listening} analyser={analyser} />
-      {greeting && <Greeting />}
-      <form className="cmd" onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(q); }} role="search">
-        <div className={`cmd-wrap${busy ? " loading" : ""}`}>
-          <label className="sr-only" htmlFor="cmd-q">Ask your Second Brain</label>
-          <input id="cmd-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask your Second Brain…" autoComplete="off" minLength={3} />
-        </div>
+      {!composer && <Waveform active={busy || listening} analyser={analyser} />}
+      <form className={`composer${busy ? " busy" : ""}`} onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(q); }} role="search">
+        <Icon d={SPARK} size={16} />
+        <label className="sr-only" htmlFor="cmd-q">Ask your Second Brain</label>
+        <input id="cmd-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask your brain…" autoComplete="off" minLength={3} />
         {micOk && (
-          <button type="button" className={`hud-btn round${listening ? " on" : ""}`} onClick={() => void toggleMic()} aria-label={listening ? "Stop voice input" : "Start voice input"} aria-pressed={listening}>
-            🎙
-          </button>
+          <button type="button" onClick={() => void toggleMic()} aria-label={listening ? "Stop voice input" : "Start voice input"} aria-pressed={listening}><Icon d={MIC} size={17} /></button>
         )}
+        <button className="send" aria-label="Ask" disabled={busy || q.trim().length < 3}><Icon d={SEND} size={16} /></button>
       </form>
-      {suggestions.length > 0 && (
+      {!composer && suggestions.length > 0 && (
         <div className="chips">
           {suggestions.map((s) => (
             <button key={s} className="hud-btn hud-chip" onClick={() => { setQ(s); void ask(s); }}>{s}</button>
@@ -193,8 +179,8 @@ function AnswerText({ text, citations }: { text: string; citations: Citation[] }
 
 export function Response({ out, onSearch }: { out: AskOutcome; onSearch: () => void }) {
   return (
-    <HudPanel className="resp" title={out.kind === "search" ? "SEARCH RESULTS" : "RESPONSE"} readout={out.kind === "answer" ? out.model ?? "" : undefined}>
-      <p className="micro" style={{ margin: "0 0 8px", textTransform: "none", letterSpacing: ".08em" }}>› {out.question}</p>
+    <HudPanel className="resp" title={out.kind === "search" ? "Search results" : "Answer"} readout={out.kind === "answer" ? out.model ?? "" : undefined}>
+      <p className="micro" style={{ margin: "0 0 8px" }}>› {out.question}</p>
       {out.kind === "answer" && (
         <>
           <AnswerText text={out.answer} citations={out.citations} />

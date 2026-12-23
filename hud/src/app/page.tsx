@@ -1,30 +1,49 @@
 "use client";
+import { useEffect, useRef, useState } from "react";
+import { takeHandOff } from "@/lib/app/handoff";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { HoloCore } from "@/components/core/HoloCore";
-import { RecentlyAdded } from "@/components/home/RecentlyAdded";
+import { CosmosMap } from "@/components/cosmos/CosmosMap";
+import type { MapView } from "@/components/cosmos/layout";
+import { MapList } from "@/components/cosmos/MapList";
+import { Command, Greeting } from "@/components/deck/Center";
 import { NextCallCard, QuickCommands, TodaysTasks } from "@/components/home/HomeTop";
 import { ProjectGantt } from "@/components/home/ProjectGantt";
+import { RecentlyAdded } from "@/components/home/RecentlyAdded";
+import { SystemPanel } from "@/components/home/SystemPanel";
+import { useDeckScroll } from "@/components/home/useDeckScroll";
 
-/** Deck, top to bottom: the relation map, quick commands, next call + today's tasks, project timeline (Gantt), recently added. */
+/** Deck: the knowledge map fills the first screen; the dashboard cards and the ask box rise over it on scroll. */
 export default function Home() {
   const { error, refetch } = useBrain();
+  const [view, setView] = useState<MapView>("galaxy");
+  const [sel, setSel] = useState<string | null>(null);
+  const deck = useRef<HTMLElement>(null);
+  useDeckScroll(deck);
+  // "See it on the map" on Calls opens the Deck with that note selected
+  useEffect(() => {
+    const id = setTimeout(() => { const n = takeHandOff("map"); if (n) setSel(n); }, 0);
+    return () => clearTimeout(id);
+  }, []);
   return (
-    <main>
+    <main className="deck" ref={deck}>
+      <div className="gx-bg"><CosmosMap view={view} onView={setView} sel={sel} onSel={setSel} /></div>
+      <div className="dk-shade" aria-hidden />
+      <Greeting view={view} />
       {error && (
-        <div className="alert" role="alert" style={{ margin: "18px 22px 0" }}>
-          ● Can’t load your data · {error} <button className="hud-btn" onClick={() => void refetch()} style={{ marginLeft: "auto" }}>Retry</button>
+        <div className="alert" role="alert" style={{ position: "relative", zIndex: 1, maxWidth: 560, marginTop: 14 }}>
+          Can’t load your data · {error} <button className="hud-btn" onClick={() => void refetch()} style={{ marginLeft: "auto" }}>Retry</button>
         </div>
       )}
-      <HoloCore />
-      <div className="full">
+      <SystemPanel sel={sel} onSel={setSel} />
+      <MapList />
+      <div className="cgrid">
         <QuickCommands />
-        <div className="home-top">
-          <NextCallCard />
-          <TodaysTasks />
-        </div>
-        <ProjectGantt index={3} />
-        <RecentlyAdded index={4} />
+        <NextCallCard />
+        <TodaysTasks />
+        <ProjectGantt />
+        <RecentlyAdded />
       </div>
+      <div className="dock-c"><Command composer /></div>
     </main>
   );
 }
