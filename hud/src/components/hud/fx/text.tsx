@@ -2,30 +2,6 @@
 import { animate, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
-const GLYPHS = "!<>-_\\/[]{}=+*^?#ABCDEF0123456789";
-
-/** Decrypt/scramble reveal. Reduced motion → plain text. */
-export function useScramble(text: string, { speed = 28, trigger = 0 } = {}) {
-  const [out, setOut] = useState(text);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const id = setTimeout(() => setOut(text), 0);
-      return () => clearTimeout(id);
-    }
-    let frame = 0;
-    const id = setInterval(() => {
-      frame++;
-      setOut(text.split("").map((c, i) => (i < frame - 6 || c === " " ? c : GLYPHS[(Math.random() * GLYPHS.length) | 0])).join(""));
-      if (frame >= text.length + 6) {
-        clearInterval(id);
-        setOut(text);
-      }
-    }, speed);
-    return () => clearInterval(id);
-  }, [text, trigger, speed]);
-  return out;
-}
-
 /** Typewriter reveal (characters per frame). Reduced motion → instant. */
 export function useTypewriter(text: string, cps = 90) {
   const [n, setN] = useState(0);

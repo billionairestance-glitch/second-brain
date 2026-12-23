@@ -17,6 +17,9 @@ verify_jwt = true
 [functions.weekly-review]
 verify_jwt = true
 
+[functions.system-metrics]
+verify_jwt = true
+
 # Machine-to-machine functions: no user JWT exists for these callers, so the gateway check is off and
 # the code requires a credential instead, compared in constant time:
 #   ingest          x-ingest-secret (INGEST_SHARED_SECRET), Fathom Standard-Webhooks signature

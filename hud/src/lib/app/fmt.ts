@@ -28,3 +28,8 @@ export function friendly(msg: string) {
   return msg;
 }
 export const typeLabel = (t: string | null | undefined) => (t ? t.replace("_", " ") : "note");
+/** Call summaries are stored as markdown; cards show them as plain text. */
+export const plain = (md: string) => md.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/(^|\s)(#{1,6}|[-*])\s+/g, "$1").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
+/** Up to two initials from a name. */
+export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

@@ -1,62 +1,65 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { HudPanel } from "@/components/hud/HudPanel";
-import { Badge, Drawer, ErrorLine, ExtLink, Loading, PageHead } from "@/components/ui/ui";
+import { Avatar, Drawer, ErrorLine, Loading, PageHead } from "@/components/ui/ui";
 import { ClientForm, ProjectForm } from "@/components/tasks/forms";
 import { PreCallBrief } from "@/components/clients/Brief";
 import { useBrain } from "@/lib/brain/BrainProvider";
+import { isOwnerAttendee } from "@/lib/brain/hooks";
 import { sb } from "@/lib/supabase";
 import { must, useLoad } from "@/lib/app/useLoad";
-import { useClients, useProjects, type Client } from "@/lib/app/data";
-import { fmtDate } from "@/lib/app/fmt";
+import { useClients, type Client } from "@/lib/app/data";
+import { count, fmtDate, plain } from "@/lib/app/fmt";
 
 export default function ClientsPage() {
-  return (
-    <>
-      <Suspense fallback={<main className="page"><Loading /></main>}>
-        <Clients />
-      </Suspense>
-    </>
-  );
+  return <Suspense fallback={<main className="page pg"><Loading /></main>}><Clients /></Suspense>;
 }
 
+const chipOf = (status: string) => (status === "active" ? " ok" : status === "lead" ? " acc" : "");
+
+/** Every client on the left by calls together; the picked one (?id=) on the right. */
 function Clients() {
   const id = useSearchParams().get("id");
   const clients = useClients();
-  const projects = useProjects();
-  const c = id ? clients.data?.find((x) => x.id === id) : null;
-  const { pushToast, dataChanged } = useBrain();
+  const { snap, pushToast, dataChanged } = useBrain();
   const router = useRouter();
+  const right = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
+  const rows = useMemo(() => (clients.data ?? []).map((c) => ({ c, n: snap?.calls.filter((x) => x.client_id === c.id).length ?? 0 }))
+    .sort((a, b) => b.n - a.n || a.c.name.localeCompare(b.c.name)), [clients.data, snap]);
+  const c = id ? rows.find((x) => x.c.id === id)?.c : rows[0]?.c;
+  const top = Math.max(1, ...rows.map((x) => x.n)), active = rows.filter((x) => x.c.status === "active").length;
   return (
-    <main className="page">
-      <PageHead kicker="Relationships" title={c ? c.name : "Clients"}>
-        {id && <Link className="hud-btn" href="/clients/">◂ All clients</Link>}
-        {!id && <button className="hud-btn pri" onClick={() => setAdding(true)}>+ Add client</button>}
+    <main className="page pg">
+      <PageHead title="Clients" sub={clients.data && `${count(rows.length, "client")}, ${active} active. Pick one to see its calls, projects and pre-call brief.`}>
+        <button className="hud-btn pri" onClick={() => setAdding(true)}>+ Add client</button>
       </PageHead>
       <ErrorLine>{clients.error}</ErrorLine>
       {clients.loading && <Loading />}
-      {!id && clients.data && (
-        <HudPanel title="Clients" readout={`${clients.data.length}`}>
-          {clients.data.length === 0 && <p className="empty">No clients yet. Use “+ Add client”, or record a note with a client name.</p>}
-          <div className="list">
-            {clients.data.map((x) => {
-              const np = projects.data?.filter((p) => p.client_id === x.id).length ?? 0;
-              return (
-                <div key={x.id} className="row-item client-row">
-                  <span className="avatar sm" aria-hidden>{initials(x.name)}</span>
-                  <Link className="title" href={`/clients/?id=${x.id}`}>{x.name}</Link>
-                  <span className="meta">{x.company && <span>{x.company}</span>}<Badge kind={x.status === "active" ? "ok" : "neutral"}>{x.status}</Badge>{np > 0 && <Badge kind="neutral">{np} project(s)</Badge>}</span>
-                </div>
-              );
-            })}
+      {clients.data && (
+        <div className="people">
+          <div className="card rise" style={{ "--i": 1 } as CSSProperties}>
+            <div className="card-h"><span className="lbl">Everyone</span><span className="muted">by calls together</span></div>
+            {rows.length === 0 && <p className="empty">No clients yet. Use “+ Add client”, or record a note with a client name.</p>}
+            {rows.map(({ c: x, n }, i) => (
+              <button key={x.id} className={`pp${x.id === c?.id ? " on" : ""}`} aria-pressed={x.id === c?.id} style={{ "--i": i } as CSSProperties} onClick={() => {
+                router.replace(`/clients/?id=${x.id}`, { scroll: false });
+                if (matchMedia("(max-width: 900px)").matches) right.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+              }}>
+                <Avatar name={x.name} />
+                <span className="pp-m"><b>{x.name}</b><small>{[x.company !== x.name && x.company, x.status].filter(Boolean).join(" · ")}</small></span>
+                <span className="pp-bar"><i style={{ width: `${(n / top) * 100}%` }} /></span><span className="mono" title={count(n, "call")}>{n}</span>
+              </button>
+            ))}
           </div>
-        </HudPanel>
+          <div ref={right} style={{ minWidth: 0, scrollMarginTop: 12 }}>
+            {id && !c && <div className="card"><p className="empty">Client not found.</p></div>}
+            {c && <ClientDetail key={c.id} c={c} clients={clients.data} />}
+          </div>
+        </div>
       )}
-      {id && clients.data && !c && <p className="empty">Client not found.</p>}
-      {c && <ClientDetail c={c} clients={clients.data ?? []} />}
       <Drawer open={adding} onClose={() => setAdding(false)} title="Add client">
         {adding && (
           <ClientForm clients={clients.data ?? []}
@@ -68,7 +71,7 @@ function Clients() {
 }
 
 function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
-  const { openNote, pushToast, dataChanged } = useBrain();
+  const { snap, openNote, pushToast, dataChanged } = useBrain();
   const [pf, setPf] = useState(false);
   const [editing, setEditing] = useState(false);
   const projects = useLoad(async () => {
@@ -79,57 +82,63 @@ function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
       return { ...p, total: pt.length, open: pt.filter((t) => t.status !== "done").length };
     });
   }, [c.id]);
-  const timeline = useLoad(async () => must(await sb().from("v_client_timeline").select("*").eq("client_id", c.id).limit(100)), [c.id]);
+  const timeline = useLoad(async () => must(await sb().from("v_client_timeline").select("*").eq("client_id", c.id).order("event_date", { ascending: false }).limit(100)), [c.id]);
+
+  const calls = snap?.calls.filter((x) => x.client_id === c.id) ?? [];
+  const next = snap?.scheduled.filter((x) => x.client_id === c.id).length ?? 0;
+  const seen = new Map<string, number>();
+  for (const x of calls) for (const a of x.attendees) if (a.name && snap && !isOwnerAttendee(a, snap.aliases, snap.userEmail)) seen.set(a.name, (seen.get(a.name) ?? 0) + 1);
+  const people = [...seen].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+  const tasks = snap?.tasks.filter((t) => t.client_id === c.id) ?? [];
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Belgrade" }).format(new Date());
+  const late = tasks.filter((t) => t.due_date && t.due_date < today).length;
+  const live = projects.data?.filter((p) => p.status !== "done") ?? [];
+  const last = calls.map((x) => snap?.notes.find((n) => n.id === x.note_id)).find((n) => n?.summary);
 
   return (
     <div className="stack">
-      <section className="hud-panel client-hero">
-        <span className="avatar" aria-hidden>{initials(c.name)}</span>
-        <div style={{ minWidth: 0 }}>
-          <div className="meta"><Badge kind={c.status === "active" ? "ok" : "neutral"}>{c.status}</Badge>{c.company && <span>{c.company}</span>}{c.industry && <span>{c.industry}</span>}</div>
-          {c.notes && <p className="muted" style={{ margin: "6px 0 0" }}>{c.notes}</p>}
+      <div className="card person rise" style={{ "--i": 2 } as CSSProperties}>
+        <div className="pr-h"><Avatar name={c.name} lg />
+          <div><h2>{c.name}</h2><p className="muted">{[c.company !== c.name && c.company, c.industry, `${count(calls.length, "call")} together`].filter(Boolean).join(" · ")}</p></div>
+          <button className="hud-btn sm" onClick={() => setEditing(true)}>Edit client</button></div>
+        <span className="lbl">Timeline</span>
+        <ErrorLine>{timeline.error}</ErrorLine>
+        {timeline.loading && <Loading />}
+        {timeline.data?.length === 0 && <p className="empty">Nothing yet for this client.</p>}
+        <div className={`tl${(timeline.data?.length ?? 0) > 8 ? " scroll" : ""}`}>
+          {timeline.data?.map((r, i) => (
+            <button key={`${r.note_id}-${i}`} className="tl-i" style={{ animationDelay: `${Math.min(i, 12) * 60}ms` }} disabled={!r.note_id} title={r.summary ? plain(r.summary).slice(0, 300) : undefined} onClick={() => r.note_id && openNote(r.note_id)}>
+              <span className="tl-d">{fmtDate(r.event_date)}</span><span className="tl-dot" aria-hidden />
+              <span>{r.title}{r.event_type === "framework_applied" && <span className="muted"> · framework applied</span>}</span>
+            </button>
+          ))}
         </div>
-        <button className="hud-btn" style={{ marginLeft: "auto", alignSelf: "flex-start" }} onClick={() => setEditing(true)}>Edit client</button>
-      </section>
+      </div>
 
-      <PreCallBrief c={c} />
+      <div className="card rise" style={{ "--i": 3 } as CSSProperties}>
+        <div className="card-h"><span className="lbl">Client</span><span className={`chip${chipOf(c.status)}`}>{c.status}</span></div>
+        <h3 className="h3">{c.company || c.name}</h3>
+        {c.notes && <p className={c.notes.length > 320 ? "dt-sum scrolls" : "muted"} tabIndex={c.notes.length > 320 ? 0 : undefined} style={{ marginTop: 6, whiteSpace: "pre-wrap" }}>{c.notes}</p>}
+        <div className="kv">
+          <div><small>{people.length > 1 ? "Contacts" : "Contact"}</small><b>{people.slice(0, 3).join(", ") || "None recorded"}{people.length > 3 && ` +${people.length - 3}`}</b></div>
+          <div><small>Calls</small><b>{calls.length}{next > 0 && ` + ${next} coming up`}</b></div>
+          <div><small>{live.length > 1 ? "Projects" : "Project"}</small><b>{live.map((p) => p.name).join(", ") || "None active"}</b></div>
+          <div><small>Open tasks</small><b>{tasks.length}{late > 0 && ` · ${late} overdue`}</b></div>
+        </div>
+        {last && <><span className="lbl">Last call</span><p className="dt-sum long" style={{ margin: "8px 0 14px" }}>{plain(last.summary!)}</p></>}
+        <PreCallBrief c={c} />
+        <div className="acts"><Link className="hud-btn" href={`/calls/?client=${c.id}#calls`}>Open calls</Link><Link className="hud-btn ghost" href={`/tasks/?client=${c.id}`}>Open tasks</Link></div>
+      </div>
 
       <HudPanel title="Projects" readout={<button className="hud-btn" onClick={() => setPf(true)}>+ New project</button>}>
         <ErrorLine>{projects.error}</ErrorLine>
         {projects.data?.length === 0 && <p className="empty">No projects for this client.</p>}
-        <div className="list">
-          {projects.data?.map((p) => (
-            <div key={p.id} className="row-item">
-              <Link className="title" href={`/tasks/?project=${p.id}`}>{p.name}</Link>
-              <span className="meta"><Badge kind={p.status === "active" ? "ok" : "neutral"}>{p.status}</Badge>
-                {(p.start_date || p.end_date) && <span>{fmtDate(p.start_date) || "…"} → {fmtDate(p.end_date) || "…"}</span>}
-                <span>{p.open} open / {p.total} task(s)</span></span>
-              {p.description && <span className="excerpt clamp">{p.description}</span>}
-            </div>
-          ))}
-        </div>
+        {projects.data?.map((p) => (
+          <Link key={p.id} className="mini-task" href={`/tasks/?project=${p.id}`}><span className={`dt ${p.status === "done" ? "ok" : p.status === "paused" ? "warn" : "acc"}`} />{p.name}<small>{p.total - p.open} of {p.total} done{p.end_date ? ` · ends ${fmtDate(p.end_date)}` : ""}</small></Link>
+        ))}
       </HudPanel>
 
       <AppliedFrameworks c={c} />
-
-      <HudPanel title="Timeline" readout={timeline.data ? `${timeline.data.length}` : undefined}>
-        <ErrorLine>{timeline.error}</ErrorLine>
-        {timeline.loading && <Loading />}
-        {timeline.data?.length === 0 && <p className="empty">Nothing yet for this client.</p>}
-        <div className="tl">
-          {timeline.data?.map((r, i) => (
-            <div key={`${r.note_id}-${i}`} className="tl-i" style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }}>
-              <span className="tl-d">{fmtDate(r.event_date)}</span>
-              <span className="tl-dot" aria-hidden />
-              <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-                <button className="title linkish" style={{ textAlign: "left" }} onClick={() => r.note_id && openNote(r.note_id)}>{r.title}</button>
-                <span className="meta"><Badge kind="neutral">{r.event_type === "framework_applied" ? "framework applied" : r.source_type}</Badge><ExtLink url={r.source_url} /></span>
-                {r.summary && <span className="excerpt clamp">{r.summary}</span>}
-              </div>
-            </div>
-          ))}
-        </div>
-      </HudPanel>
 
       <Drawer open={editing} onClose={() => setEditing(false)} title="Edit client">
         {editing && <ClientForm client={c} clients={clients} onDone={(_, name) => { setEditing(false); pushToast({ level: "info", title: `Client saved: ${name}` }); dataChanged(); }} />}
@@ -139,11 +148,6 @@ function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
       </Drawer>
     </div>
   );
-}
-
-/** Up to two initials from a real client name. */
-function initials(name: string) {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 }
 
 type Applied = { framework_id: string; applied_at: string; notes: string | null; frameworks: { name: string; note_id: string | null } | null };

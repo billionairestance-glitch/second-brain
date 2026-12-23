@@ -1,20 +1,24 @@
 @import "tailwindcss";
 @import "../styles/hud.css";
 @import "../styles/app.css";
+@import "../styles/cosmos.css";
+@import "../styles/deck.css";
+@import "../styles/pages.css";
 
-/* Tailwind theme = the command-center tokens (values live in styles/hud.css :root) */
+/* Tailwind theme = the design tokens (values live in styles/hud.css :root) */
 @theme inline {
-  --color-bg: #030914;
-  --color-pn: rgba(8, 26, 48, 0.72);
-  --color-pn2: rgba(10, 34, 62, 0.9);
-  --color-ln: #16385e;
-  --color-ln2: #1f5287;
-  --color-ac: #2eb8ff;
-  --color-ice: #d6eeff;
-  --color-mu: #83a6c6;
-  --color-ok: #3be38e;
-  --color-warn: #ffb547;
-  --color-err: #ff5d6c;
-  --font-ui: var(--font-exo2);
+  --color-bg: #05050c;
+  --color-pn: rgba(15, 13, 26, 0.72);
+  --color-pn2: rgba(19, 17, 32, 0.78);
+  --color-ln: rgba(220, 215, 255, 0.1);
+  --color-ln2: rgba(220, 215, 255, 0.18);
+  --color-ac: #8b7cff;
+  --color-ice: #e6e4f3;
+  --color-mu: #a5a2c0;
+  --color-ok: #5fd39a;
+  --color-warn: #f5b14c;
+  --color-err: #ff6b8a;
+  --font-ui: var(--font-inter);
+  --font-display: var(--font-sora);
   --font-mono: var(--font-jetbrains);
 }

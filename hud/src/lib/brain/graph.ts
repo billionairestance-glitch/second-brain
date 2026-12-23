@@ -6,11 +6,11 @@ import type { Snapshot } from "./snapshot";
 
 export type SectorKey = "calls" | "people" | "clients" | "offers" | "actions";
 export const SECTORS: { key: SectorKey; label: string; color: string }[] = [
-  { key: "calls", label: "CALLS", color: "#3FC8FF" },
-  { key: "people", label: "PEOPLE", color: "#A78BFA" },
-  { key: "clients", label: "CLIENTS", color: "#3BE3B0" },
-  { key: "offers", label: "OFFERS", color: "#FFC857" },
-  { key: "actions", label: "ACTIONS", color: "#FF9A4D" },
+  { key: "calls", label: "Calls", color: "#c9c2ff" },
+  { key: "people", label: "People", color: "#5fd3ff" },
+  { key: "clients", label: "Clients", color: "#a493ff" },
+  { key: "offers", label: "Library", color: "#ffb86b" },
+  { key: "actions", label: "Projects", color: "#5fd39a" },
 ];
 export const LINKED_COLOR = "#FF5D6C";
 
@@ -26,6 +26,8 @@ export type GNode = {
   noteId?: string | null;
   clientId?: string | null;
   color?: string;
+  /** past its due date (tasks and action items) */
+  overdue?: boolean;
 };
 export type GEdge = { a: string; b: string; kind: string };
 export type Linked = { id: string; label: string; kind: "origin" | "person" | "client"; feeds: string[] };
@@ -100,7 +102,7 @@ export function buildGraph(s: Snapshot): BrainGraph {
   const actionNodes: GNode[] = queue.map((q) => ({
     id: `${q.kind}:${q.id}`, sector: "actions", kind: q.kind, label: q.text, kicker: `ACTION · ${q.meta.split(" · ").slice(-1)[0]}`,
     summary: `${q.text}. Source: ${q.meta.toLowerCase()}.`, fact: q.overdue ? `OVERDUE · due ${fmtDay(q.due)}` : q.due ? `Due ${fmtDay(q.due)}` : "No due date",
-    weight: q.overdue ? 2 : 1, noteId: q.noteId,
+    weight: q.overdue ? 2 : 1, noteId: q.noteId, overdue: q.overdue,
   }));
 
   // ---- edges ----

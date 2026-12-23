@@ -22,7 +22,7 @@ export function sb(): SupabaseClient<Database> {
 export type InvokeResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; data: Record<string, unknown> | null; message: string };
 
 /** Calls an owner-JWT edge function. Never use for machine-secret functions (auto-tag, embed-worker, nightly-update). */
-export async function invoke<T>(name: "ask" | "search" | "pre-call-brief" | "weekly-review" | "ingest", body: unknown): Promise<InvokeResult<T>> {
+export async function invoke<T>(name: "ask" | "search" | "pre-call-brief" | "weekly-review" | "ingest" | "system-metrics", body: unknown): Promise<InvokeResult<T>> {
   const { data, error } = await sb().functions.invoke(name, { body: body as Record<string, unknown> });
   if (!error) return { ok: true, status: 200, data: data as T };
   const ctx = (error as { context?: Response }).context;

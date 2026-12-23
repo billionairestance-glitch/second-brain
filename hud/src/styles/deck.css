@@ -1,0 +1,112 @@
+/* ============================================================
+   Deck: the map fills the first screen; scrolling lifts the cards over it (scroll-driven, timings from design-reference/DeckFinal.html).
+   Browsers without scroll timelines get the same values from components/home/useDeckScroll.ts.
+   ============================================================ */
+.deck { timeline-scope: --cards; padding: 14px 30px 40px; }
+.gx-bg { position: fixed; inset: 0; z-index: 0; height: 100vh; min-height: 640px; transform-origin: 58% 45%; }
+.dk-shade { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; background: rgba(4, 3, 10, .84); }
+/* the page sits over the map, so only its real content may catch the pointer */
+.shell-col:has(> .deck) { pointer-events: none; }
+.shell-col:has(> .deck) > .top > *, .deck :is(.gx-bg, .map-p, .cgrid > *, .dock-c, .alert, .mobile-map) { pointer-events: auto; }
+.shell-col:has(> .deck) > .top { z-index: 6; }
+
+.hello { position: relative; z-index: 1; max-width: 460px; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+.hello { transition: opacity .6s, visibility .6s; }
+@media (min-width: 761px) { .deck:has(.has-f) .hello { opacity: 0; visibility: hidden; } } /* zoomed in, notes pass behind it */
+.hello h1 { margin: 0; font-family: var(--f-display); font-size: 20px; font-weight: 400; line-height: 1.25; color: #fff; }
+.hello .sub { margin: 0; max-width: 156px; font-size: 11.5px; color: var(--mu); text-shadow: 0 0 8px #05050c; }
+.chip { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 0 11px; border-radius: 99px; font-size: 12.5px; color: #dedbee; background: rgba(20, 18, 34, .92); box-shadow: 0 0 0 1px rgba(220, 215, 255, .14) inset; }
+.chip:hover { color: #fff; box-shadow: 0 0 0 1px rgba(220, 215, 255, .35) inset; }
+.chip.warn { color: #ffcf8a; background: #38290f; } .chip.err { color: #ff9db2; background: #3a1526; }
+.chip.err::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ff5f82; box-shadow: 0 0 8px #ff5f82; }
+
+/* system panel */
+.map-p { position: fixed; z-index: 3; top: 78px; right: 30px; width: 268px; padding: 13px 16px; border-radius: 14px; border: 1px solid var(--ln); background: rgba(12, 10, 20, .9); font-size: 12px; }
+.sy-h { display: flex; justify-content: space-between; align-items: center; font-size: 11px; margin: 0 0 6px; color: var(--mu); }
+.sy-live { display: inline-flex; align-items: center; gap: 6px; font: 500 10.5px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: #7ee2a8; }
+.sy-live i { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 8px #4ade80; animation: sy-blink 1.6s ease-in-out infinite; }
+.sy-live.off { color: #f5b14c; } .sy-live.off i { background: #f5b14c; box-shadow: 0 0 8px #f5b14c; }
+.sy-m { display: grid; gap: 3px; }
+.sy-r { display: grid; grid-template-columns: 60px 1fr 60px; align-items: center; gap: 8px; font-size: 11px; }
+.sy-r b { text-align: right; font: 500 11px var(--f-mono); color: #fff; } .sy-r b.off { color: var(--dim); font-weight: 400; }
+.sy-bar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.sy-bar i { display: block; height: 100%; border-radius: 3px; transition: width .6s ease; }
+.sy-pulse { display: block; width: 100%; height: 12px; margin: 4px 0 3px; }
+.sy-pulse path { fill: none; stroke: #6ed7ff; stroke-width: 1.4; stroke-dasharray: 60 240; animation: sy-run 2.4s linear infinite; filter: drop-shadow(0 0 3px rgba(110, 215, 255, .8)); }
+.sy-pulse path.bg { stroke: rgba(110, 215, 255, .18); stroke-dasharray: none; animation: none; filter: none; }
+.sy-c { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; font-size: 10.5px; margin-bottom: 6px; }
+.sy-ck { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sy-d { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #4ade80; } .sy-d.w { background: #f5b14c; } .sy-d.e { background: #ff6b7a; }
+.sy-log { border-top: 1px solid rgba(255, 255, 255, .08); padding-top: 5px; display: grid; gap: 2px; }
+.sy-l { margin: 0; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(255, 255, 255, .75); }
+.sy-l .mono { margin-right: 6px; color: rgba(255, 255, 255, .55); } .sy-l.w .mono { color: #f5b14c; } .sy-l.e .mono { color: #ff8a95; }
+@keyframes sy-run { from { stroke-dashoffset: 300; } to { stroke-dashoffset: 0; } }
+@keyframes sy-blink { 50% { opacity: .35; } }
+.legend2 { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 7px; font-size: 10px; color: var(--mu); }
+.legend2 span { display: inline-flex; align-items: center; gap: 4px; }
+.legend2 i { width: 6px; height: 6px; border-radius: 50%; background: var(--sc); }
+.legend2 .lg { width: 12px; height: 0; border-radius: 0; background: none; border-top: 1px solid #c8beff; } .legend2 .lg.o { border-color: #ffb86b; } .legend2 .lg.w { border-top-style: dashed; }
+/* selected note */
+.mp-k { font-size: 12px; color: var(--mu); }
+.mp-t { margin: 4px 0 6px; font-family: var(--f-display); font-size: 16px; font-weight: 500; line-height: 1.35; color: #fff; overflow-wrap: anywhere; }
+.mp-s { margin: 0 0 10px; color: #c9c6da; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.ml { display: grid; gap: 2px; max-height: 210px; overflow-y: auto; margin: 0 -8px 12px; }
+.lk { display: grid; grid-template-columns: 8px 1fr auto; align-items: center; gap: 9px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: #e6e4f3; text-align: left; cursor: pointer; font-size: 12.5px; }
+.lk:hover { background: rgba(139, 124, 255, .14); }
+.lk i { width: 7px; height: 7px; border-radius: 50%; background: var(--sc); } .lk span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lk small { color: var(--mu); font-size: 11px; }
+
+/* cards */
+.cgrid { position: relative; z-index: 1; margin-top: max(790px, calc(100vh - 150px)); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; align-items: stretch; gap: 16px; view-timeline: --cards block; }
+.cgrid > * { min-height: 200px; min-width: 0; }
+.cgrid > .hud-panel, .dock-c .composer { background: rgba(13, 11, 21, .84); }
+.cgrid .qc { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cgrid .qc a, .cgrid .qc button { font-size: 13px; font-weight: 500; padding: 0 11px; line-height: 1.25; }
+.cgrid .nc-title { font-family: var(--f-display); font-size: 17px; font-weight: 500; }
+.cgrid .q-item { padding: 7px 0; } .cgrid .q-item:first-of-type { padding-top: 0; }
+.cgrid .q-text { font-weight: 500; font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cgrid .q-meta { font-size: 12px; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cgrid .recent { display: flex; flex-direction: column; gap: 0; }
+.cgrid .rec { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; padding: 7px 0; border: 0; border-top: 1px solid var(--ln); border-radius: 0; background: none; }
+.cgrid .rec:first-child { border-top: 0; padding-top: 0; }
+.cgrid .rec .t { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cgrid .rec:hover .t { color: #fff; }
+.cgrid .rec .badge { grid-column: 2; grid-row: 1; align-self: center; } .cgrid .rec .meta { font-size: 12px; grid-column: 1 / -1; }
+.cgrid .g-row { grid-template-columns: minmax(0, 1fr); gap: 6px; } .cgrid .g-head .g-label { display: none; }
+.cgrid .gantt { overflow: hidden; } .cgrid .g-month { font-size: 10px; padding-left: 4px; }
+
+/* composer */
+.dock-c { position: relative; z-index: 1; margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
+.composer { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 0 9px 0 18px; border-radius: 16px; border: 1px solid var(--ln2); color: var(--mu); transition: border-color .15s, box-shadow .15s; }
+.composer:focus-within { border-color: var(--ac); box-shadow: 0 0 24px rgba(139, 124, 255, .25); }
+.composer input:not([type="checkbox"]):not([type="radio"]) { flex: 1; min-height: 50px; padding: 0; border: 0; background: none; box-shadow: none; outline: none; color: #fff; font-size: 14.5px; }
+.composer button { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--mu); cursor: pointer; }
+.composer button:hover, .composer button[aria-pressed="true"] { color: #fff; background: rgba(139, 124, 255, .22); }
+.composer .send { background: #8b7cff; color: #fff; } .composer .send:hover { background: #9a8dff; } .composer .send:disabled { opacity: .45; cursor: default; }
+.composer.busy { border-color: var(--ac); animation: blink 1.4s ease-in-out infinite; }
+.dock-c .resp { max-width: none; background: rgba(13, 11, 21, .92); }
+
+/* scroll: sky dims and recedes, panel leaves to the side, controls fade, cards rise */
+@keyframes dk-dim { 0% { opacity: 0; } 25% { opacity: .22; } 55% { opacity: .6; } 80% { opacity: .88; } 100% { opacity: 1; } }
+@keyframes dk-recede { to { transform: scale(.9); opacity: .75; } }
+@keyframes dk-pop { 0% { opacity: 0; transform: translateY(80px) scale(.9); filter: blur(6px); } 60% { opacity: 1; filter: blur(0); } 100% { opacity: 1; transform: none; filter: none; } }
+@keyframes dkf-aside { to { transform: translateX(calc(100% + 48px)); opacity: 0; } }
+@keyframes dkf-fade { to { opacity: 0; visibility: hidden; } }
+@media (min-width: 761px) {
+  @supports (animation-timeline: view()) {
+    .dk-shade { animation: dk-dim linear both; animation-timeline: --cards; animation-range: entry 0% cover 40%; }
+    .gx-bg { animation: dk-recede linear both; animation-timeline: --cards; animation-range: entry 0% cover 40%; }
+    .cgrid > .hud-panel, .dock-c { animation: dk-pop linear both; animation-timeline: view(); animation-range: entry 0% entry 85%; }
+    .map-p { animation: dkf-aside linear both; animation-timeline: --cards; animation-range: entry 0% entry 70%; }
+    .gx-bg .hud-f { animation: dkf-fade linear both; animation-timeline: --cards; animation-range: entry 0% entry 45%; }
+    /* these two also have an entrance of their own (cosmos.css), so both run */
+    .gx-bg .gx .o-hud.fb { animation: fb-in .5s 2.6s cubic-bezier(.2, .8, .2, 1) backwards, dkf-fade linear both; animation-timeline: auto, --cards; animation-range: normal, entry 0% entry 45%; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .cgrid > .hud-panel, .dock-c { animation: none !important; } .gx-bg { animation: none !important; } }
+
+@media (max-width: 1100px) { .cgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .deck { padding: 10px 14px 30px; }
+  .gx-bg, .dk-shade, .hello .sub { display: none; }
+  .map-p { position: static; width: auto; margin: 16px 0; }
+  .cgrid { margin-top: 16px; grid-template-columns: 1fr; grid-auto-rows: auto; }
+}
