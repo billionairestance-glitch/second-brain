@@ -41,9 +41,10 @@ async function matchesFor(s: Snapshot, clientId: string, stamp: string): Promise
   return list;
 }
 
-async function ideas(s: Snapshot, projects: { name: string; client_id: string | null }[]): Promise<Notice[]> {
+async function ideas(s: Snapshot): Promise<Notice[]> {
   const library = [...s.frameworks, ...s.offers];
   if (!library.length) return [];
+  const projects = must(await sb().from("projects").select("name, client_id"));
   const libAt = library.map((x) => x.updated_at).sort().at(-1)!;
   const per = await Promise.all(s.clients.map(async (c): Promise<Notice[]> => {
     const calls = s.calls.filter((x) => x.client_id === c.id);
@@ -127,8 +128,7 @@ async function collect(s: Snapshot): Promise<Notice[]> {
     out.push({ id: `system:${f.last.id}`, kind: "system", title: f.noCredits ? "AI paused, free quota used" : `${JOB[f.key] ?? f.name} had a problem`, body: f.noCredits ? "It resets at midnight Pacific time." : f.note ? friendly(f.note) : f.last.event.replace(/_/g, " "), at: f.last.created_at, href: "/logs/" });
   }
 
-  out.push(...await ideas(s, projects).catch(() => []));
-  return out.sort((a, b) => b.at.localeCompare(a.at));
+  return out;
 }
 
 // ---------- read state ----------
@@ -152,7 +152,9 @@ export function useNotices() {
   // dates pass (a task becomes overdue, a call ends) without any data changing
   useEffect(() => { const id = setInterval(reload, 10 * 60e3); return () => clearInterval(id); }, [reload]);
 
-  const list = q.data;
+  // matching can take several seconds, so it joins the list when it is ready
+  const fits = useLoad(async () => (snap ? ideas(snap) : []), [snap?.loadedAt]).data;
+  const list = useMemo(() => q.data && [...q.data, ...(fits ?? [])].sort((a, b) => b.at.localeCompare(a.at)), [q.data, fits]);
   const unread = useMemo(() => new Set(list && read ? list.filter((n) => !read.includes(short(n.id))).map((n) => n.id) : []), [list, read]);
   const markRead = useCallback(() => {
     if (!list || !unread.size) return;

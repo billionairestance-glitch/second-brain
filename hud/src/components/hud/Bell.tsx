@@ -28,7 +28,7 @@ function ago(iso: string) {
 /** Makes the address new each time, so following the same item twice opens its task or note again. */
 const anew = (href: string) => (href.includes("?") ? `${href}&n=${Date.now().toString(36)}` : href);
 
-/** The bell: everything that needs the owner. Closing the list (or following an item) marks it all as read. */
+/** The bell: everything that needs the owner. Closing the list (or following an item) marks it all as read, and what is read is not shown again. */
 export function Bell() {
   const { list, unread, markRead, error } = useNotices();
   const [open, setOpen] = useState(false);
@@ -55,12 +55,12 @@ export function Bell() {
     return () => { window.removeEventListener("keydown", key); window.removeEventListener("pointerdown", down); };
   }, [open]);
 
-  const fresh = list?.filter((x) => unread.has(x.id)) ?? [], rest = list?.filter((x) => !unread.has(x.id)) ?? [];
+  const fresh = list?.filter((x) => unread.has(x.id));
   const row = (x: Notice) => {
     const [d, color] = LOOK[x.kind];
     return (
       <li key={x.id}>
-        <Link className={`nt${unread.has(x.id) ? " new" : ""}`} href={x.href} onClick={(e) => follow(e, x.href)}>
+        <Link className="nt" href={x.href} onClick={(e) => follow(e, x.href)}>
           <span className="nt-i" style={{ color }}><Icon d={d} size={15} /></span>
           <span className="nt-m"><b>{x.title}</b><span>{x.body}</span></span>
           <time dateTime={x.at}>{ago(x.at)}</time>
@@ -79,9 +79,8 @@ export function Bell() {
           <div className="nt-h"><b>Notifications</b><button type="button" className="hud-btn ghost sm" onClick={() => close()}>Close</button></div>
           {error && <p className="c-err" role="alert">{error}</p>}
           {!list && !error && <p className="empty">Loading…</p>}
-          {list?.length === 0 && <p className="empty">Nothing needs you right now.</p>}
-          {fresh.length > 0 && <><span className="nav-l">New</span><ul>{fresh.map(row)}</ul></>}
-          {rest.length > 0 && <><span className="nav-l">Earlier</span><ul>{rest.map(row)}</ul></>}
+          {fresh?.length === 0 && <p className="empty">Nothing new.</p>}
+          {!!fresh?.length && <ul>{fresh.map(row)}</ul>}
         </div>, document.body)}
     </>
   );

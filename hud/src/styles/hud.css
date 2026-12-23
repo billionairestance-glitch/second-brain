@@ -275,17 +275,15 @@ button { font: inherit; color: inherit; }
 @keyframes nt-in { from { opacity: 0; transform: translateY(-6px); } }
 .nt-h { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 4px 8px; font-family: var(--f-display); font-size: 15px; color: #fff; }
 .nt-h b { font-weight: 500; }
-.notices .nav-l { display: block; padding: 8px 8px 4px; }
 .notices ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .nt { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 9px 8px; border-radius: 11px; color: var(--mu); }
 .nt:hover, .nt:focus-visible { background: rgba(139, 124, 255, 0.14); color: var(--mu); }
 .nt-i { width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.05); }
 .nt-m { display: grid; gap: 1px; font-size: 12px; min-width: 0; }
-.nt-m b { font-size: 13px; font-weight: 500; color: #d8d5ea; }
+.nt-m b { font-size: 13px; font-weight: 600; color: #fff; }
 .nt-m span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .nt time { font-size: 11px; white-space: nowrap; padding-top: 2px; color: var(--dim); }
-.nt.new b { color: #fff; font-weight: 600; }
-.nt.new time::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--warn); }
+.nt time::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--warn); }
 /* the thing a notification led to */
 .spot { border-radius: 12px; animation: spot 2.6s ease-out; }
 @keyframes spot { 0%, 45% { box-shadow: 0 0 0 2px var(--ac); } 100% { box-shadow: 0 0 0 2px transparent; } }
