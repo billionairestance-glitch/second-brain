@@ -38,12 +38,12 @@ function useSlots() {
 }
 
 /** Calls on the left (live and scheduled first, then recorded calls and meeting notes), the picked one on the right. */
-export function CallsView({ upcoming, onEdit }: { upcoming: boolean; onEdit: (s: Scheduled) => void }) {
+export function CallsView({ upcoming, start, onEdit }: { upcoming: boolean; /** `n:<note id>` or `s:<scheduled call id>` to open with */ start: string | null; onEdit: (s: Scheduled) => void }) {
   const clients = useClients();
   const { snap } = useBrain();
   const slots = useSlots();
   const [f, setF] = useState(() => ({ client: new URLSearchParams(window.location.search).get("client") ?? "", tag: "", from: "", to: "" }));
-  const [pick, setPick] = useState<string | null>(null);
+  const [pick, setPick] = useState<string | null>(start);
   const right = useRef<HTMLDivElement>(null);
   const tags = useLoad(async () => must(await sb().from("tags").select("id, name, kind").in("kind", ["topic", "custom", "date"]).order("kind").order("name")), []);
   const q = useLoad(async () => {

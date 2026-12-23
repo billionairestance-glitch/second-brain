@@ -24,18 +24,18 @@ type Fn = { relevant_frameworks_and_offers?: Match[]; brief?: { text: string } |
  * the client's open tasks, and semantic framework/offer matches from pre-call-brief with include_brief=false
  * (no AI call). "Add AI summary" asks pre-call-brief for the AI summary; if the AI is paused the brief stays.
  */
-export function PreCallBrief({ c }: { c: Client }) {
+export function PreCallBrief({ c, show = false }: { c: Client; show?: boolean }) {
   const { openNote } = useBrain();
   const ref = useRef<HTMLDetailsElement>(null);
-  const [open, setOpen] = useState(() => typeof window !== "undefined" && window.location.hash === "#brief");
+  const [open, setOpen] = useState(() => show || (typeof window !== "undefined" && window.location.hash === "#brief"));
   const [ai, setAi] = useState<{ busy: boolean; text: string | null; note: string | null }>({ busy: false, text: null, note: null });
 
   useEffect(() => {
     const onHash = () => { if (location.hash === "#brief") setOpen(true); };
     window.addEventListener("hashchange", onHash);
-    if (location.hash === "#brief") requestAnimationFrame(() => ref.current?.scrollIntoView({ block: "start" }));
+    if (show || location.hash === "#brief") requestAnimationFrame(() => ref.current?.scrollIntoView({ block: "start" }));
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, [show]);
 
   const data = useLoad(async () => {
     if (!open) return null;

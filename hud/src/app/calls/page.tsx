@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
-import { Drawer, PageHead, Seg } from "@/components/ui/ui";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { Drawer, Loading, PageHead, Seg } from "@/components/ui/ui";
 import { Icon } from "@/components/hud/Header";
 import { ScheduleForm } from "@/components/calls/ScheduleForm";
 import { Attention } from "@/components/calls/Attention";
@@ -13,8 +14,8 @@ import { count } from "@/lib/app/fmt";
 type Sub = "calls" | "attention" | "digests";
 const SUBS: [Sub, string][] = [["calls", "Calls"], ["attention", "Needs attention"], ["digests", "Digests"]];
 
-/** Sub-view lives in the hash (#digests). #upcoming opens the calls with the next scheduled one selected. */
-function useHashSub(): [Sub, boolean, (s: Sub) => void] {
+/** Sub-view lives in the hash (#digests); a notification's link names it as ?view=. #upcoming opens the calls with the next scheduled one selected. */
+function useHashSub(view: string | null): [Sub, boolean, (s: Sub) => void] {
   const [hash, setHash] = useState("");
   useEffect(() => {
     const read = () => setHash(location.hash.slice(1));
@@ -22,14 +23,23 @@ function useHashSub(): [Sub, boolean, (s: Sub) => void] {
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
   }, []);
-  const sub = SUBS.find(([k]) => k === hash)?.[0] ?? "calls";
+  const sub = SUBS.find(([k]) => k === (hash || view))?.[0] ?? "calls";
   return [sub, hash === "upcoming", (s) => { history.replaceState(null, "", `#${s}`); setHash(s); }];
 }
 
 const UPLOAD = "M12 16V4M7 9l5-5 5 5M4 20h16", CAL = "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4";
 
 export default function CallsPage() {
-  const [sub, upcoming, setSub] = useHashSub();
+  return <Suspense fallback={<main className="page pg"><Loading /></main>}><FromLink /></Suspense>;
+}
+/** Following another link while already here starts the page again with what it points to. */
+function FromLink() {
+  const q = useSearchParams();
+  return <Calls key={q.toString()} view={q.get("view")} note={q.get("note")} slot={q.get("slot")} digest={q.get("digest")} />;
+}
+
+function Calls({ view, note, slot, digest }: Record<"view" | "note" | "slot" | "digest", string | null>) {
+  const [sub, upcoming, setSub] = useHashSub(view);
   const clients = useClients();
   const [sched, setSched] = useState<{ open: boolean; call: Scheduled | null }>({ open: false, call: null });
   const { snap, dataChanged, pushToast, setCaptureOpen } = useBrain();
@@ -43,9 +53,9 @@ export default function CallsPage() {
           <button className="hud-btn pri" onClick={() => setSched({ open: true, call: null })}><Icon d={CAL} size={15} />Schedule a call</button>
         </PageHead>
         <Seg label="Calls view" value={sub} options={SUBS} onChange={setSub} />
-        {sub === "calls" && <CallsView key={String(upcoming)} upcoming={upcoming} onEdit={(call) => setSched({ open: true, call })} />}
-        {sub === "attention" && <Attention />}
-        {sub === "digests" && <Digests />}
+        {sub === "calls" && <CallsView key={String(upcoming)} upcoming={upcoming} start={note ? `n:${note}` : slot ? `s:${slot}` : null} onEdit={(call) => setSched({ open: true, call })} />}
+        {sub === "attention" && <Attention focus={note} />}
+        {sub === "digests" && <Digests focus={digest} />}
       </main>
       <Drawer open={sched.open} onClose={() => setSched({ open: false, call: null })} title={sched.call ? "Edit scheduled call" : "Schedule a call"}>
         <ScheduleForm call={sched.call} clients={clients.data ?? []} onDone={() => { setSched({ open: false, call: null }); pushToast({ level: "info", title: "Call saved" }); dataChanged(); }} />

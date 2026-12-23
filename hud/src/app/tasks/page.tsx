@@ -27,10 +27,10 @@ export default function TasksPage() {
 /** Opening another client's or project's link while already here starts the page again with those filters. */
 function FromLink() {
   const q = useSearchParams();
-  return <Tasks key={q.toString()} client={q.get("client") ?? ""} project={q.get("project") ?? ""} />;
+  return <Tasks key={q.toString()} client={q.get("client") ?? ""} project={q.get("project") ?? ""} task={q.get("task")} open={q.has("open")} />;
 }
 
-function Tasks({ client, project }: { client: string; project: string }) {
+function Tasks({ client, project, task, open }: { client: string; project: string; /** task to open, from a notification */ task: string | null; /** open the project's panel */ open: boolean }) {
   const clients = useClients();
   const projects = useProjects();
   const tasks = useTasks();
@@ -39,7 +39,8 @@ function Tasks({ client, project }: { client: string; project: string }) {
   // ?project=<id> / ?client=<id> (from a client's page) preselect the filters. Pages only render after the
   // client-side auth check, so reading location here never mismatches the static HTML.
   const [f, setF] = useState({ client, project });
-  const [drawer, setDrawer] = useState<DrawerState>(null);
+  const [drawer, setDrawer] = useState<DrawerState>(open && project ? { kind: "panel", id: project } : null);
+  const [asked, setAsked] = useState(task);
   const others = useLoad(async () => must(await sb().from("v_open_action_items").select("*").eq("is_mine", false).limit(100)), []);
 
   async function addAlias(name: string) {
@@ -49,6 +50,12 @@ function Tasks({ client, project }: { client: string; project: string }) {
   }
   const done = (msg: string) => { pushToast({ level: "info", title: msg }); setDrawer(null); dataChanged(); };
   const all = tasks.data ?? [];
+  // the task a notification points to opens as soon as the list is here
+  if (asked && tasks.data) {
+    const t = tasks.data.find((x) => x.id === asked);
+    setAsked(null);
+    if (t) setDrawer({ kind: "task", task: t, defaults: {} });
+  }
   const list = all.filter((t) => (!f.client || t.client_id === f.client) && (!f.project || t.project_id === f.project));
   const archived = list.filter(isArchived).sort((a, b) => (b.completed_at ?? "").localeCompare(a.completed_at ?? ""));
   const shown = list.filter((t) => !isArchived(t));
