@@ -21,7 +21,7 @@ const chipOf = (status: string) => (status === "active" ? " ok" : status === "le
 
 /** Every client on the left by calls together; the picked one (?id=) on the right. */
 function Clients() {
-  const id = useSearchParams().get("id");
+  const params = useSearchParams(), id = params.get("id"), apply = params.get("apply"), brief = params.has("brief");
   const clients = useClients();
   const { snap, pushToast, dataChanged } = useBrain();
   const router = useRouter();
@@ -56,7 +56,7 @@ function Clients() {
           </div>
           <div ref={right} style={{ minWidth: 0, scrollMarginTop: 12 }}>
             {id && !c && <div className="card"><p className="empty">Client not found.</p></div>}
-            {c && <ClientDetail key={c.id} c={c} clients={clients.data} />}
+            {c && <ClientDetail key={apply || brief ? params.toString() : c.id} c={c} clients={clients.data} apply={apply} brief={brief} />}
           </div>
         </div>
       )}
@@ -70,7 +70,8 @@ function Clients() {
   );
 }
 
-function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
+/** `apply` = a framework to offer for this client, `brief` = open the pre-call brief (both from a notification). */
+function ClientDetail({ c, clients, apply, brief }: { c: Client; clients: Client[]; apply: string | null; brief: boolean }) {
   const { snap, openNote, pushToast, dataChanged } = useBrain();
   const [pf, setPf] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -126,7 +127,7 @@ function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
           <div><small>Open tasks</small><b>{tasks.length}{late > 0 && ` · ${late} overdue`}</b></div>
         </div>
         {last && <><span className="lbl">Last call</span><p className="dt-sum long" style={{ margin: "8px 0 14px" }}>{plain(last.summary!)}</p></>}
-        <PreCallBrief c={c} />
+        <PreCallBrief c={c} show={brief} />
         <div className="acts"><Link className="hud-btn" href={`/calls/?client=${c.id}#calls`}>Open calls</Link><Link className="hud-btn ghost" href={`/tasks/?client=${c.id}`}>Open tasks</Link></div>
       </div>
 
@@ -138,7 +139,7 @@ function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
         ))}
       </HudPanel>
 
-      <AppliedFrameworks c={c} />
+      <AppliedFrameworks c={c} apply={apply} />
 
       <Drawer open={editing} onClose={() => setEditing(false)} title="Edit client">
         {editing && <ClientForm client={c} clients={clients} onDone={(_, name) => { setEditing(false); pushToast({ level: "info", title: `Client saved: ${name}` }); dataChanged(); }} />}
@@ -153,9 +154,9 @@ function ClientDetail({ c, clients }: { c: Client; clients: Client[] }) {
 type Applied = { framework_id: string; applied_at: string; notes: string | null; frameworks: { name: string; note_id: string | null } | null };
 
 /** Frameworks used with this client (client_frameworks). Feeds the Library's usage counts and the client timeline. */
-function AppliedFrameworks({ c }: { c: Client }) {
+function AppliedFrameworks({ c, apply }: { c: Client; apply: string | null }) {
   const { pushToast, dataChanged, openNote } = useBrain();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!apply);
   const q = useLoad(async () => must(await sb().from("client_frameworks").select("framework_id, applied_at, notes, frameworks(name, note_id)")
     .eq("client_id", c.id).order("applied_at", { ascending: false })) as unknown as Applied[], [c.id]);
   const fws = useLoad(async () => must(await sb().from("frameworks").select("id, name").order("name")), []);
@@ -174,16 +175,16 @@ function AppliedFrameworks({ c }: { c: Client }) {
         ))}
       </div>
       <Drawer open={open} onClose={() => setOpen(false)} title="Apply framework">
-        {open && <ApplyFrameworkForm c={c} frameworks={fws.data ?? []} applied={q.data ?? []}
+        {open && <ApplyFrameworkForm c={c} first={apply} frameworks={fws.data ?? []} applied={q.data ?? []}
           onDone={(name) => { setOpen(false); pushToast({ level: "info", title: `${name} applied to ${c.name}` }); dataChanged(); }} />}
       </Drawer>
     </HudPanel>
   );
 }
 
-function ApplyFrameworkForm({ c, frameworks, applied, onDone }: { c: Client; frameworks: { id: string; name: string }[]; applied: Applied[]; onDone: (name: string) => void }) {
+function ApplyFrameworkForm({ c, first, frameworks, applied, onDone }: { c: Client; first: string | null; frameworks: { id: string; name: string }[]; applied: Applied[]; onDone: (name: string) => void }) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Belgrade" }).format(new Date());
-  const [v, setV] = useState({ fw: "", date: today, notes: "" });
+  const [v, setV] = useState({ fw: first ?? "", date: today, notes: "" });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const again = applied.find((a) => a.framework_id === v.fw);

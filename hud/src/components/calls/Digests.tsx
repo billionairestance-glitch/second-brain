@@ -5,16 +5,22 @@ import { Badge, ErrorLine, Loading, Seg } from "../ui/ui";
 import { sb } from "@/lib/supabase";
 import { must, useLoad } from "@/lib/app/useLoad";
 import { fmtDate } from "@/lib/app/fmt";
+import { reveal } from "@/lib/app/reveal";
 import { DIGEST_SCHEDULE, useRunWeeklyReview } from "./weekly";
+
+/** Opens the digest a notification points to (once; it can be closed again). */
+const openUp = (el: HTMLDetailsElement | null) => { if (el && !el.dataset.seen) { el.open = true; reveal(el); } };
 
 type Digest = { id: string; kind: string; period_start: string; period_end: string | null; summary: string | null; content: unknown };
 
 /** Weekly reviews and daily digests, newest first. */
-export function Digests() {
-  const [kind, setKind] = useState<"weekly" | "daily">("weekly");
+export function Digests({ focus }: { focus?: string | null }) {
+  const [picked, setKind] = useState<"weekly" | "daily" | null>(null);
   const weekly = useRunWeeklyReview();
   const q = useLoad(async () => must(await sb().from("digests").select("*").order("period_start", { ascending: false }).limit(200)) as unknown as Digest[], []);
   const n = { weekly: q.data?.filter((d) => d.kind === "weekly").length ?? 0, daily: q.data?.filter((d) => d.kind === "daily").length ?? 0 };
+  // a notification opens the list its digest is in
+  const kind = picked ?? (q.data?.find((d) => d.id === focus)?.kind === "daily" ? "daily" : "weekly");
   const rows = q.data?.filter((d) => d.kind === kind);
 
   return (
@@ -28,16 +34,16 @@ export function Digests() {
       <ErrorLine>{q.error}</ErrorLine>
       {q.loading && <Loading />}
       {rows?.length === 0 && <p className="empty">No {kind} digests yet.</p>}
-      <div className="list">{rows?.map((d) => <DigestItem key={d.id} d={d} />)}</div>
+      <div className="list">{rows?.map((d) => <DigestItem key={d.id} d={d} focus={d.id === focus} />)}</div>
     </HudPanel>
   );
 }
 
-function DigestItem({ d }: { d: Digest }) {
+function DigestItem({ d, focus }: { d: Digest; focus: boolean }) {
   const c = d.content && typeof d.content === "object" && !Array.isArray(d.content) ? (d.content as Record<string, unknown>) : null;
   const detail = c ? Object.entries(c).filter(([k, v]) => k !== "summary" && ((typeof v === "string" && v.trim()) || typeof v === "number" || (Array.isArray(v) && v.length))) : [];
   return (
-    <details className="row-item digest">
+    <details ref={focus ? openUp : undefined} className={`row-item digest${focus ? " spot" : ""}`}>
       <summary>
         <span className="meta"><Badge kind={d.kind === "weekly" ? "" : "neutral"}>{d.kind}</Badge>
           <span>{d.kind === "weekly" ? `${fmtDate(d.period_start)} – ${fmtDate(d.period_end)}` : fmtDate(d.period_start)}</span></span>

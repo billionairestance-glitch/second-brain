@@ -6,6 +6,7 @@ import { Badge, ErrorLine, Loading } from "../ui/ui";
 import { useBrain } from "@/lib/brain/BrainProvider";
 import { sb } from "@/lib/supabase";
 import { must, useLoad } from "@/lib/app/useLoad";
+import { reveal } from "@/lib/app/reveal";
 import { addCustomTags, assignClient, ensureClient, useClients, type Client } from "@/lib/app/data";
 import { fmtDate, typeLabel } from "@/lib/app/fmt";
 
@@ -18,7 +19,7 @@ export const REASON_LABEL: Record<string, string> = {
   no_summary: "no summary", call_without_client: "no client", very_short: "very short",
 };
 const TAG_REASONS = ["no_topic_tags", "not_auto_tagged", "tags_stale"];
-const INDEX_REASONS = ["not_embedded", "embedding_stale", "chunks_missing_embedding"];
+export const INDEX_REASONS = ["not_embedded", "embedding_stale", "chunks_missing_embedding"];
 
 const VIEW_COLS = "note_id, title, note_date, source_type, client_id, reasons";
 export function useAttention() {
@@ -26,7 +27,7 @@ export function useAttention() {
 }
 
 /** Notes that need a look (v_untagged_or_stale), each with the most direct fix in place and Dismiss. */
-export function Attention() {
+export function Attention({ focus }: { focus?: string | null }) {
   const q = useAttention();
   const clients = useClients();
   const { refetch } = useBrain();
@@ -47,7 +48,7 @@ export function Attention() {
       <div className="list">
         <AnimatePresence initial={false}>
           {q.data?.map((n) => (
-            <motion.div key={n.note_id} layout={!reduce} exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, x: 24, transition: { duration: 0.25 } }}>
+            <motion.div key={n.note_id} ref={n.note_id === focus ? reveal : undefined} className={n.note_id === focus ? "spot" : undefined} layout={!reduce} exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, x: 24, transition: { duration: 0.25 } }}>
               <Row n={n} clients={clients.data ?? []} reloadClients={clients.reload} settle={settle} />
             </motion.div>
           ))}
