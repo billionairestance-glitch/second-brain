@@ -48,7 +48,7 @@ export function CaptureForm({ clients, draft, setDraft, saved, onSaved }: {
     const r = await invoke<{ status?: string; chunks?: number; redactions?: number }>("ingest", body);
     setBusy(false);
     if (!r.ok) { setErr(friendly(r.message)); return; }
-    onSaved({ client: !!body.client, text: r.data.status === "duplicate" ? "Already in your Second Brain, so the duplicate was skipped." : r.data.redactions ? `Saved. ${r.data.redactions} secret(s) were removed first.` : "Saved. It is in your Second Brain now." });
+    onSaved({ client: !!body.client, text: r.data.status === "duplicate" ? "Already in your BrainOS, so the duplicate was skipped." : r.data.redactions ? `Saved. ${r.data.redactions} secret(s) were removed first.` : "Saved. It is in your BrainOS now." });
   }
   const onKey = (e: KeyboardEvent<HTMLFormElement>) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.currentTarget.requestSubmit(); } };
   const stepOk = (i: number) => !!saved && (i === 0 || (i === 2 && saved.client));

@@ -124,7 +124,7 @@ export function Command({ composer = false }: { composer?: boolean }) {
       {!composer && <Waveform active={busy || listening} analyser={analyser} />}
       <form className={`composer${busy ? " busy" : ""}`} onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(q); }} role="search">
         <Icon d={SPARK} size={16} />
-        <label className="sr-only" htmlFor="cmd-q">Ask your Second Brain</label>
+        <label className="sr-only" htmlFor="cmd-q">Ask your BrainOS</label>
         <input id="cmd-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask your brain…" autoComplete="off" minLength={3} />
         {micOk && (
           <button type="button" onClick={() => void toggleMic()} aria-label={listening ? "Stop voice input" : "Start voice input"} aria-pressed={listening}><Icon d={MIC} size={17} /></button>

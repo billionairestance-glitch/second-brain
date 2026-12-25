@@ -80,7 +80,7 @@ button { font: inherit; color: inherit; }
 .side:has(.gsearch-panel) { z-index: 40; }
 .shell:has(.deck) .side { box-shadow: none; text-shadow: 0 1px 8px rgba(5, 5, 10, 0.9); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 12px; color: #fff; font-family: var(--f-display); font-size: 14px; font-weight: 500; }
-.brand svg { flex: none; color: #c9c2ff; }
+.brand .core-orb { flex: none; margin: -6px 0; }
 .side .gsearch { margin-bottom: 8px; }
 .side .gsearch input#gsearch-q { height: 34px; min-height: 0; padding: 0 58px 0 34px; border-radius: 9px; border: 1px solid rgba(220, 215, 255, 0.12); font-size: 12.5px;
   background: rgba(255, 255, 255, 0.03) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23807d9b' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4'/%3E%3C/svg%3E") 11px center no-repeat; }

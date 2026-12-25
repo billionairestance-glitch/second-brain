@@ -12,7 +12,8 @@ export type AskOutcome =
 
 export async function runAsk(question: string, scope: { client_id?: string } = {}): Promise<AskOutcome> {
   const r = await invoke<{ answer: string; found: boolean; citations: Citation[]; model?: string }>("ask", { question, ...scope });
-  if (r.ok) return { kind: "answer", question, answer: r.data.answer, found: r.data.found, citations: r.data.citations ?? [], model: r.data.model };
+  // the ask function's fixed "not found" reply still carries the app's old name
+  if (r.ok) return { kind: "answer", question, answer: r.data.found ? r.data.answer : r.data.answer.replace("the Second Brain", "BrainOS"), found: r.data.found, citations: r.data.citations ?? [], model: r.data.model };
   if (r.status === 503) {
     const d = r.data ?? {};
     return { kind: "offline", question, reason: String(d.reason ?? "unavailable"), message: r.message, sources: (d.sources as Citation[]) ?? [] };
