@@ -34,7 +34,7 @@ forwarded by a static redirect page (`hud/public/classic/index.html`).
 
 | Page | What it shows (all live from Supabase, owner-only via RLS) |
 |---|---|
-| `/` Command Deck | The knowledge map fills the window in two views, Galaxy and Planetary: one dot per note, client, offer and task, linked from real rows. Drag to spin (the planet stays in place), click a group to zoom, click a note for its details. Right: System health (tab memory and frame rate, database CPU and memory via `system-metrics`, latest events). Below: Ask, next call, tasks, timeline. Phones get a list instead of the map. Raw pipeline events stay on `/logs/` (opened from the owner row in the menu); `/core/` redirects here |
+| `/` Command Deck | The knowledge map fills the window in two views, Galaxy and Planetary: one dot per call, person, client, offer, framework and open task, linked from real rows, plus an Agents star with one dot per department of the AI team (not per agent). Drag to spin (the planet stays in place), click a group to zoom, click a note for its details. Right: System health (tab memory and frame rate, database CPU and memory via `system-metrics`, latest events). Below: Ask, next call, tasks, timeline. Phones get a list instead of the map. Raw pipeline events stay on `/logs/` (opened from the owner row in the menu); `/core/` redirects here |
 | `/logs/` (not in the menu) | Last 300 `ingest_log` rows, filter by level |
 | `/login/` | Email + password sign-in (same Supabase account) |
 

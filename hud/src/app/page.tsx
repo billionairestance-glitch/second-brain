@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { takeHandOff } from "@/lib/app/handoff";
 import { useBrain } from "@/lib/brain/BrainProvider";
+import { useDeckGraph } from "@/lib/brain/deck";
 import { CosmosMap } from "@/components/cosmos/CosmosMap";
 import type { MapView } from "@/components/cosmos/layout";
 import { MapList } from "@/components/cosmos/MapList";
@@ -15,6 +16,7 @@ import { useDeckScroll } from "@/components/home/useDeckScroll";
 /** Deck: the knowledge map fills the first screen; the dashboard cards and the ask box rise over it on scroll. */
 export default function Home() {
   const { error, refetch } = useBrain();
+  const graph = useDeckGraph();
   const [view, setView] = useState<MapView>("galaxy");
   const [sel, setSel] = useState<string | null>(null);
   const deck = useRef<HTMLElement>(null);
@@ -26,7 +28,7 @@ export default function Home() {
   }, []);
   return (
     <main className="deck" ref={deck}>
-      <div className="gx-bg"><CosmosMap view={view} onView={setView} sel={sel} onSel={setSel} /></div>
+      <div className="gx-bg"><CosmosMap graph={graph} view={view} onView={setView} sel={sel} onSel={setSel} /></div>
       <div className="dk-shade" aria-hidden />
       <Greeting view={view} />
       {error && (
@@ -34,8 +36,8 @@ export default function Home() {
           Can’t load your data · {error} <button className="hud-btn" onClick={() => void refetch()} style={{ marginLeft: "auto" }}>Retry</button>
         </div>
       )}
-      <SystemPanel sel={sel} onSel={setSel} />
-      <MapList />
+      <SystemPanel graph={graph} sel={sel} onSel={setSel} />
+      <MapList g={graph} />
       <div className="cgrid">
         <QuickCommands />
         <NextCallCard />

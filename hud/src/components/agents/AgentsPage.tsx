@@ -13,12 +13,12 @@ import { why } from "./parts";
 
 type Open = { kind: "dept"; dept: Department | null } | { kind: "agent"; agent: Agent | null } | { kind: "connect" } | { kind: "approvals" } | null;
 
-export function AgentsPage({ agent: asked, approvals }: { /** record to open, from a link */ agent: string | null; approvals: boolean }) {
+export function AgentsPage({ agent: asked, dept, approvals }: { /** record to open, from a link */ agent: string | null; /** department to open, from a link */ dept: string | null; approvals: boolean }) {
   const q = useTeam(), team = q.data, { reload } = q;
   const { pushToast } = useBrain();
   const phone = useMedia("(max-width: 760px)"), calm = useMedia("(prefers-reduced-motion: reduce)"), narrow = useMedia("(max-width: 1180px)");
   const [link, setLink] = useState(asked);
-  const [at, setAt] = useState<{ cat: string | null; sel: string | null }>({ cat: null, sel: null });
+  const [at, setAt] = useState<{ cat: string | null; sel: string | null }>({ cat: dept, sel: null });
   const [choice, setFull] = useState<boolean | null>(null), [open, setOpen] = useState<Open>(approvals ? { kind: "approvals" } : null), [busy, setBusy] = useState(false);
   const [arrived, setArrived] = useState<{ ids: string[]; at: number } | null>(null);
 
