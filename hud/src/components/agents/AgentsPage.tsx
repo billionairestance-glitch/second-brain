@@ -16,11 +16,14 @@ type Open = { kind: "dept"; dept: Department | null } | { kind: "agent"; agent: 
 export function AgentsPage({ agent: asked, approvals }: { /** record to open, from a link */ agent: string | null; approvals: boolean }) {
   const q = useTeam(), team = q.data, { reload } = q;
   const { pushToast } = useBrain();
-  const phone = useMedia("(max-width: 760px)"), calm = useMedia("(prefers-reduced-motion: reduce)");
+  const phone = useMedia("(max-width: 760px)"), calm = useMedia("(prefers-reduced-motion: reduce)"), narrow = useMedia("(max-width: 1180px)");
   const [link, setLink] = useState(asked);
   const [at, setAt] = useState<{ cat: string | null; sel: string | null }>({ cat: null, sel: null });
-  const [full, setFull] = useState(false), [open, setOpen] = useState<Open>(approvals ? { kind: "approvals" } : null), [busy, setBusy] = useState(false);
+  const [choice, setFull] = useState<boolean | null>(null), [open, setOpen] = useState<Open>(approvals ? { kind: "approvals" } : null), [busy, setBusy] = useState(false);
   const [arrived, setArrived] = useState<{ ids: string[]; at: number } | null>(null);
+
+  // in a narrow window the panel lies over the map, so it starts closed there and opens with a record
+  const full = choice ?? narrow;
 
   // the agent a link points to opens as soon as the team is here
   if (link && team) {
@@ -106,10 +109,10 @@ export function AgentsPage({ agent: asked, approvals }: { /** record to open, fr
       {phone ? (
         <div className="card ag-panel ag-list">{record || <>{blank ? first : null}{arrivals}{!blank && directory}</>}</div>
       ) : (
-        <div className={`ag-wrap${full ? " full" : ""}`}>
-          <AgentMap team={team} cat={cat} sel={sel?.id ?? null} full={full} calm={calm} arrived={arrived} first={first}
-            onDept={(id) => setAt({ cat: id, sel: null })} onAgent={go} onOverview={back} onFull={() => setFull(!full)} onEditDept={(d) => setOpen({ kind: "dept", dept: d })} onBringBack={(d) => void bringBack(d)} />
-          {!full && <aside className="card ag-panel" aria-label="Agent details">{record || <><Legend />{arrivals}{directory}</>}</aside>}
+        <div className={`ag-wrap${full && !(narrow && sel) ? " full" : ""}`}>
+          <AgentMap team={team} cat={cat} sel={sel?.id ?? null} full={full && !(narrow && !!sel)} calm={calm} arrived={arrived} first={first}
+            onDept={(id) => setAt({ cat: id, sel: null })} onAgent={go} onOverview={back} onFull={() => { if (narrow && sel) setAt({ ...at, sel: null }); setFull(!(full && !(narrow && sel))); }} onEditDept={(d) => setOpen({ kind: "dept", dept: d })} onBringBack={(d) => void bringBack(d)} />
+          {(!full || (narrow && sel)) && <aside className="card ag-panel" aria-label="Agent details">{record || <><Legend />{arrivals}{directory}</>}</aside>}
         </div>
       )}
       {open?.kind === "connect" && <ConnectDrawer team={team} reload={reload} onClose={() => setOpen(null)} onStarter={() => void starter()} />}

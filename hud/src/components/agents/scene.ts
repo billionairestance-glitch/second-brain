@@ -21,6 +21,8 @@ export type AgentScene = {
 
 const easeCam = bezier(0.5, 0.02, 0.16, 1), easeNet = bezier(0.2, 0.8, 0.2, 1), easeSoft = bezier(0.42, 0, 0.58, 1);
 const FLY = 1500, SPIN = 48_000, TILT = rad(-16), TAU = Math.PI * 2;
+/** how far the outermost circles reach, in world units */
+const RIM = RING.tool + 24;
 /** relative node sizes: overview, open department, its neighbours */
 const Z: Record<MapNode["kind"], [number, number, number]> = { hub: [1, 0.4, 0.36], agent: [0.56, 0.4, 0.3], job: [0.6, 0.4, 0.3], tool: [0.5, 0.4, 0.3], head: [0.5, 0.4, 0.3], you: [0.5, 0.4, 0.3] };
 /** line opacity [jobs, agents, tools, highlight] */
@@ -53,7 +55,6 @@ export function startAgentScene(canvas: HTMLCanvasElement, calm: () => boolean):
   const sheet = document.createElement("canvas"), sheet2d = sheet.getContext("2d")!;
   let c = view2d, kept = false;
   let W = 0, H = 0, D = 1, sharp = 2, slow = 0, raf = 0, last = 0, dirty = true;
-  const small = matchMedia("(max-width: 1000px)");
 
   // ---------- pictures drawn once ----------
   const dust = DUST.map((d) => ({ ...d, pts: Float32Array.from(d.at.split(" ").map(Number)) }));
@@ -111,8 +112,30 @@ export function startAgentScene(canvas: HTMLCanvasElement, calm: () => boolean):
   // camera: turn, zoom, shift down, 0..1 = overview..open department
   const cam = { rot: 0, s: 0, ty: 0, f: 0 }, from = { ...cam }, to = { ...cam };
   let flight = -1; // when it started, -1 = resting
-  const home = (focus: number) => ({ s: focus < 0 ? Math.min(1.06, Math.max(0.62, W / 770)) : small.matches ? 1.7 : 2.5, ty: focus < 0 ? 0 : small.matches ? 440 : 606, f: focus < 0 ? 0 : 1 });
-  const zOf = (n: MapNode) => Z[n.kind][view.focus < 0 ? 0 : n.sec === view.focus ? 1 : 2];
+  /** Zoom, shift and node size of both views, for the room there is right now. */
+  const fits = { all: { s: 1.06, ty: 0, z: 1 }, one: { s: 2.5, ty: 606, z: 1 } };
+  const page = canvas.closest<HTMLElement>(".ag-page"), head = page?.querySelector<HTMLElement>(".ph");
+  function measure() {
+    if (!page || !head || !W || !H) return;
+    const place = (el: HTMLElement) => { let x = 0, y = 0; for (let e: HTMLElement | null = el; e && e !== page; e = e.offsetParent as HTMLElement | null) { x += e.offsetLeft; y += e.offsetTop; } return { x, y, w: el.offsetWidth, h: el.offsetHeight }; };
+    page.style.setProperty("--hd", `${head.offsetHeight + 10}px`);
+    // overview: the largest circle that stays inside the window and clear of the title, the buttons and New arrivals
+    const me = place(canvas.parentElement!), blocks = [...head.children, ...page.querySelectorAll(".ag-full, .ag-lost")].map((e) => { const b = place(e as HTMLElement); return { ...b, x: b.x - me.x, y: b.y - me.y }; });
+    let best = 0, cy = H / 2;
+    for (let y = H * 0.35; y < H * 0.75; y += 2) {
+      let r = Math.min(W / 2 - 4, y - 4, H - y - 4);
+      for (const b of blocks) r = Math.min(r, Math.hypot(Math.max(b.x - W / 2, 0, W / 2 - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h)) - 8);
+      if (r > best) { best = r; cy = y; }
+    }
+    const s = Math.min(1.35, Math.max(0.4, best / RIM));
+    Object.assign(fits.all, { s, ty: cy - H / 2, z: Math.min(1.25, Math.max(1, 0.95 / s)) });
+    // a department: its outer row under the title, its hub above the switcher; in a low window the switcher moves to the corner
+    const top = head.offsetHeight + 10, room = H - top, low = room < 700, k = Math.min(1.15, Math.max(0.5, Math.min((room - (low ? 178 : 240)) / 472, W / 816)));
+    canvas.parentElement!.toggleAttribute("data-low", low);
+    Object.assign(fits.one, { s: 2.5 * k, ty: top + 110 + 359 * 2.5 * k - H / 2, z: Math.max(1, k ** -0.5) });
+  }
+  const home = (focus: number) => { const { s, ty } = focus < 0 ? fits.all : fits.one; return { s, ty, f: focus < 0 ? 0 : 1 }; };
+  const zOf = (n: MapNode) => Z[n.kind][view.focus < 0 ? 0 : n.sec === view.focus ? 1 : 2] * (view.focus < 0 ? fits.all : fits.one).z;
 
   /** Where an element sits for a camera position; `k` below 1 = still growing out of the centre. */
   const spot = (n: Item, at: typeof cam, z: number, k = 1) => {
@@ -154,15 +177,20 @@ export function startAgentScene(canvas: HTMLCanvasElement, calm: () => boolean):
     D = Math.min(window.devicePixelRatio || 1, sharp);
     W = canvas.clientWidth; H = canvas.clientHeight;
     canvas.width = sheet.width = Math.round(W * D); canvas.height = sheet.height = Math.round(H * D);
+    refit();
+  };
+  function refit() {
     kept = false;
+    measure();
     Object.assign(to, home(view.focus));
+    for (const n of items) { n.to = zOf(n); if (flight < 0) n.z = n.to; }
     land(); // paths were made for the old size; a flight under way goes on frame by frame
     if (flight < 0) Object.assign(cam, to);
     dirty = true;
-  };
-  Object.assign(cam, home(-1)); Object.assign(to, cam);
+  }
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
+  if (head) for (const e of [head, ...head.children]) ro.observe(e); // more or fewer buttons leave another corner free
   resize();
 
   // ---------- light that runs along lines ----------
@@ -355,7 +383,7 @@ export function startAgentScene(canvas: HTMLCanvasElement, calm: () => boolean):
       });
       secs.forEach((x) => { x.box.style.opacity = x.grow ? "0" : ""; });
       items = l.sections.flatMap((x) => x.nodes).flatMap((n) => { const el = els.get(n.key); return el ? [{ ...n, el, z: was.get(n.key) ?? zOf(n), from: 0, to: 0 }] : []; });
-      pick(); fly(first); dirty = true;
+      measure(); pick(); fly(first); dirty = true;
     },
     view(v) { const moved = v.focus !== view.focus; view = v; pick(); if (moved) fly(); },
     hover(i) { over1 = i; },
