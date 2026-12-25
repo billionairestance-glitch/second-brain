@@ -24,7 +24,7 @@ export default function LoginPage() {
       <form onSubmit={submit} autoComplete="on" className="hud-panel">
         <CoreOrb busy={busy} size={200} />
         <div style={{ textAlign: "center" }}>
-          <h1 className="page-title" style={{ margin: 0 }}>Second Brain</h1>
+          <h1 className="page-title" style={{ margin: 0 }}>BrainOS</h1>
           <p className="muted" style={{ margin: "4px 0 0" }}>Sign in with your Supabase account.</p>
         </div>
         <label className="field">

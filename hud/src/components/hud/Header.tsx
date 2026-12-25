@@ -6,6 +6,7 @@ import { sb } from "@/lib/supabase";
 import { useBrain } from "@/lib/brain/BrainProvider";
 import { OWNER_NAME, queueOf, TZ, useSubsystems } from "@/lib/brain/hooks";
 import { useLoad } from "@/lib/app/useLoad";
+import { CoreOrb } from "../cosmos/CoreOrb";
 import { Bell } from "./Bell";
 import { GlobalSearch } from "./GlobalSearch";
 import { Icon, ICON } from "./icons";
@@ -65,13 +66,9 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
   };
   return (
     <aside className="side">
-      <Link className="brand" href="/" onClick={onNavigate} aria-label="Second Brain, go to the deck">
-        <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden>
-          <path d="M12 2 21 7v10l-9 5-9-5V7z" fill="none" stroke="currentColor" strokeWidth="1.3" />
-          <path d="M12 2v20M3 7l9 5 9-5" fill="none" stroke="currentColor" strokeWidth="1" opacity=".6" />
-          <circle cx="12" cy="12" r="2.6" fill="#ff5fa2" />
-        </svg>
-        <span>Second Brain</span>
+      <Link className="brand" href="/" onClick={onNavigate} aria-label="BrainOS, go to the deck">
+        <CoreOrb size={38} />
+        <span>BrainOS</span>
       </Link>
       <GlobalSearch onPick={onNavigate} />
       <nav className="nav-g" aria-label="Pages">
