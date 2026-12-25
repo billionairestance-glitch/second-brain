@@ -28,6 +28,7 @@ export function Toasts() {
               </button>
             </div>
             {t.body && <div className="muted" style={{ fontSize: 14, marginTop: 4 }}>{t.body}</div>}
+            {t.action && <button type="button" className="hud-btn toast-go" onClick={() => { t.action!.run(); dismissToast(t.id); }}>{t.action.label}</button>}
           </motion.div>
         ))}
       </AnimatePresence>

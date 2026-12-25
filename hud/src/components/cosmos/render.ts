@@ -24,7 +24,7 @@ export const mul = (a: M3, b: M3): M3 => [
 export const rotY = (a: number): M3 => [Math.cos(a), 0, Math.sin(a), 0, 1, 0, -Math.sin(a), 0, Math.cos(a)];
 export const rotX = (a: number): M3 => [1, 0, 0, 0, Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a)];
 const rotZ = (a: number): M3 => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1];
-const rad = (d: number) => (d * Math.PI) / 180;
+export const rad = (d: number) => (d * Math.PI) / 180;
 /** Gram-Schmidt, so thousands of small drags never skew the camera. */
 export function ortho(m: M3): M3 {
   const n = (x: number, y: number, z: number) => { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
@@ -34,7 +34,7 @@ export function ortho(m: M3): M3 {
 }
 
 /** CSS cubic-bezier(x1,y1,x2,y2) */
-function bezier(x1: number, y1: number, x2: number, y2: number) {
+export function bezier(x1: number, y1: number, x2: number, y2: number) {
   const at = (p1: number, p2: number, t: number) => 3 * p1 * t * (1 - t) ** 2 + 3 * p2 * t * t * (1 - t) + t ** 3;
   return (x: number) => {
     if (x <= 0) return 0;
@@ -45,15 +45,15 @@ function bezier(x1: number, y1: number, x2: number, y2: number) {
   };
 }
 const easeZoom = bezier(0.45, 0.05, 0.2, 1), easeFly = bezier(0.1, 0.72, 0.16, 1), easeLine = bezier(0.3, 0.6, 0.3, 1), easeCore = bezier(0.2, 0.9, 0.25, 1.05), easeOut = bezier(0, 0, 0.58, 1);
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-function sprite(size: number, paint: (c: CanvasRenderingContext2D) => void) {
+export function sprite(size: number, paint: (c: CanvasRenderingContext2D) => void) {
   const el = document.createElement("canvas");
   el.width = el.height = size;
   paint(el.getContext("2d")!);
   return el;
 }
-const glow = (stops: [number, string][]) => sprite(256, (c) => {
+export const glow = (stops: [number, string][]) => sprite(256, (c) => {
   const g = c.createRadialGradient(128, 128, 0, 128, 128, 128);
   for (const [at, color] of stops) g.addColorStop(at, color);
   c.fillStyle = g;

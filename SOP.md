@@ -277,6 +277,22 @@ If the AI is unavailable (free quota used up, bad key) you get `503` with a `rea
 
 ---
 
+## AI employees (Grok bots)
+
+**Connect the first bot** (the Agents page walks you through this and ticks each step)
+1. **Agents → Connect Grok bots → Create a key.** It is shown once. Keep the panel open.
+2. In the Grok desktop app: the grid icon **Connect apps** (bottom left) → **Add a custom connector**. Copy each field from the panel, then **Add plugin**. The header value starts with `Bearer ` and is about 54 characters. One connector serves all bots.
+3. Create a bot in Grok with the agent's name and paste its **first message**. It lights up on the map within seconds. A bot that is not planned appears in the department it names, or in **New arrivals**, where you place it.
+4. Paste the **routine** message into a Grok routine, so the bot works on a schedule.
+
+**Every day:** open **N waiting for you** and approve or reject. The bot hears the answer at its next check-in. Nothing a bot logs is published by BrainOS.
+
+**Permissions** are on each agent's record and only you can change them. New arrivals may read the library and write notes, nothing else.
+
+**A key leaked or a bot misbehaves:** Connect Grok bots → **Revoke** next to the key. It stops working at once for every bot that uses it. Create a new key and replace the header value in Grok. To stop one agent, pause or remove it on its record; bots sharing a key can give another name, so revoke the key if you don't trust the bot.
+
+---
+
 ## Claude, agents and apps
 
 - **Claude via the Supabase MCP** can read everything (tables, views) and run the RPCs below.
@@ -302,6 +318,7 @@ If the AI is unavailable (free quota used up, bad key) you get `503` with a `rea
 |---|---|
 | `401 UNAUTHORIZED_NO_AUTH_HEADER` / `Invalid JWT` | `search` / `ask` / `pre-call-brief` / `weekly-review` need your signed-in session: sign in again in the web app |
 | `401` from `ingest` / `auto-tag` / `nightly-update` / `embed-worker` | Wrong/missing `x-ingest-secret`, or the secret is shorter than 16 chars |
+| Grok says the connector failed | The header value must be `Bearer ` plus the key itself, not a name. If unsure, create a new key and paste it again |
 | `503 GEMINI_API_KEY is not set` | Get a free key at aistudio.google.com, add it under Edge Functions → Secrets |
 | `503` "Gemini free quota reached" (`rate_limited`) | Wait for the quota to reset (daily limits reset at midnight Pacific), then run `select private.run_nightly_update(true);` to tag the rest |
 | Inserts fail with "owner_id could not be resolved" | `private.app_settings.owner_user_id` isn't set to your user id |

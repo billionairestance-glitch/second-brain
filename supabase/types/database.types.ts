@@ -14,6 +14,505 @@ export type Database = {
   }
   public: {
     Tables: {
+      agent_actions: {
+        Row: {
+          agent_id: string
+          approval: string
+          body: string | null
+          created_at: string
+          decided_at: string | null
+          decision_note: string | null
+          external_id: string
+          id: string
+          kind: string
+          meta: NonNullable<Json>
+          owner_id: string
+          permission: string | null
+          picked_up_at: string | null
+          review: string
+          review_note: string | null
+          reviewed_at: string | null
+          run_id: string | null
+          title: string
+          updated_at: string
+          url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id: string
+          approval?: string
+          body?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decision_note?: string | null
+          external_id: string
+          id?: string
+          kind: string
+          meta?: NonNullable<Json>
+          owner_id?: string
+          permission?: string | null
+          picked_up_at?: string | null
+          review?: string
+          review_note?: string | null
+          reviewed_at?: string | null
+          run_id?: string | null
+          title: string
+          updated_at?: string
+          url?: string | null
+        }
+        Update: {
+          agent_id?: string
+          approval?: string
+          body?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decision_note?: string | null
+          external_id?: string
+          id?: string
+          kind?: string
+          meta?: NonNullable<Json>
+          owner_id?: string
+          permission?: string | null
+          picked_up_at?: string | null
+          review?: string
+          review_note?: string | null
+          reviewed_at?: string | null
+          run_id?: string | null
+          title?: string
+          updated_at?: string
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_actions_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_actions_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "agent_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_departments: {
+        Row: {
+          about: string
+          color: string
+          created_at: string
+          created_by_agent_id: string | null
+          id: string
+          is_core: boolean
+          key: string | null
+          name: string
+          owner_id: string
+          position: number
+          reason: string | null
+          short_name: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          about?: string
+          color: string
+          created_at?: string
+          created_by_agent_id?: string | null
+          id?: string
+          is_core?: boolean
+          key?: string | null
+          name: string
+          owner_id?: string
+          position?: number
+          reason?: string | null
+          short_name?: string | null
+          updated_at?: string
+        }
+        Update: {
+          about?: string
+          color?: string
+          created_at?: string
+          created_by_agent_id?: string | null
+          id?: string
+          is_core?: boolean
+          key?: string | null
+          name?: string
+          owner_id?: string
+          position?: number
+          reason?: string | null
+          short_name?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_departments_created_by_agent_id_fkey"
+            columns: ["created_by_agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_keys: {
+        Row: {
+          agent_id: string | null
+          created_at: string
+          first_used_at: string | null
+          id: string
+          key_hash: string
+          key_hint: string
+          label: string
+          last_used_at: string | null
+          owner_id: string
+          revoked_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string | null
+          created_at?: string
+          first_used_at?: string | null
+          id?: string
+          key_hash: string
+          key_hint: string
+          label?: string
+          last_used_at?: string | null
+          owner_id?: string
+          revoked_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          agent_id?: string | null
+          created_at?: string
+          first_used_at?: string | null
+          id?: string
+          key_hash?: string
+          key_hint?: string
+          label?: string
+          last_used_at?: string | null
+          owner_id?: string
+          revoked_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_keys_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_links: {
+        Row: {
+          action_id: string
+          created_at: string
+          direction: string
+          entity_id: string
+          entity_type: string
+          id: string
+          owner_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          action_id: string
+          created_at?: string
+          direction: string
+          entity_id: string
+          entity_type: string
+          id?: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Update: {
+          action_id?: string
+          created_at?: string
+          direction?: string
+          entity_id?: string
+          entity_type?: string
+          id?: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_links_action_id_fkey"
+            columns: ["action_id"]
+            isOneToOne: false
+            referencedRelation: "agent_actions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_permissions: {
+        Row: {
+          agent_id: string
+          created_at: string
+          id: string
+          label: string
+          level: string
+          owner_id: string
+          permission: string
+          position: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id: string
+          created_at?: string
+          id?: string
+          label: string
+          level?: string
+          owner_id?: string
+          permission: string
+          position?: number
+          updated_at?: string
+        }
+        Update: {
+          agent_id?: string
+          created_at?: string
+          id?: string
+          label?: string
+          level?: string
+          owner_id?: string
+          permission?: string
+          position?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_permissions_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_runs: {
+        Row: {
+          agent_id: string
+          created_at: string
+          error: string | null
+          external_id: string
+          finished_at: string | null
+          id: string
+          owner_id: string
+          started_at: string
+          status: string
+          summary: string | null
+          trigger: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id: string
+          created_at?: string
+          error?: string | null
+          external_id: string
+          finished_at?: string | null
+          id?: string
+          owner_id?: string
+          started_at?: string
+          status?: string
+          summary?: string | null
+          trigger?: string
+          updated_at?: string
+        }
+        Update: {
+          agent_id?: string
+          created_at?: string
+          error?: string | null
+          external_id?: string
+          finished_at?: string | null
+          id?: string
+          owner_id?: string
+          started_at?: string
+          status?: string
+          summary?: string | null
+          trigger?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_runs_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_wake_hooks: {
+        Row: {
+          agent_id: string
+          created_at: string
+          id: string
+          last_status: string | null
+          last_woken_at: string | null
+          owner_id: string
+          updated_at: string
+          url_host: string
+          vault_secret_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id: string
+          created_at?: string
+          id?: string
+          last_status?: string | null
+          last_woken_at?: string | null
+          owner_id?: string
+          updated_at?: string
+          url_host: string
+          vault_secret_id: string
+        }
+        Update: {
+          agent_id?: string
+          created_at?: string
+          id?: string
+          last_status?: string | null
+          last_woken_at?: string | null
+          owner_id?: string
+          updated_at?: string
+          url_host?: string
+          vault_secret_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_wake_hooks_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: true
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agents: {
+        Row: {
+          cadence: string
+          created_at: string
+          created_by_agent_id: string | null
+          department_id: string | null
+          first_connected_at: string | null
+          grok_conversation_id: string | null
+          heads_department_id: string | null
+          home_department_id: string | null
+          id: string
+          is_new: boolean
+          jobs: string[]
+          last_run_at: string | null
+          last_seen_at: string | null
+          name: string
+          origin: string
+          other_chat_at: string | null
+          owner_id: string
+          position: number
+          purpose: string
+          reason: string | null
+          retired_at: string | null
+          role: string
+          runs_on: string
+          slug: string
+          state: string
+          tools: string[]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cadence?: string
+          created_at?: string
+          created_by_agent_id?: string | null
+          department_id?: string | null
+          first_connected_at?: string | null
+          grok_conversation_id?: string | null
+          heads_department_id?: string | null
+          home_department_id?: string | null
+          id?: string
+          is_new?: boolean
+          jobs?: string[]
+          last_run_at?: string | null
+          last_seen_at?: string | null
+          name: string
+          origin?: string
+          other_chat_at?: string | null
+          owner_id?: string
+          position?: number
+          purpose?: string
+          reason?: string | null
+          retired_at?: string | null
+          role?: string
+          runs_on?: string
+          slug: string
+          state?: string
+          tools?: string[]
+          updated_at?: string
+        }
+        Update: {
+          cadence?: string
+          created_at?: string
+          created_by_agent_id?: string | null
+          department_id?: string | null
+          first_connected_at?: string | null
+          grok_conversation_id?: string | null
+          heads_department_id?: string | null
+          home_department_id?: string | null
+          id?: string
+          is_new?: boolean
+          jobs?: string[]
+          last_run_at?: string | null
+          last_seen_at?: string | null
+          name?: string
+          origin?: string
+          other_chat_at?: string | null
+          owner_id?: string
+          position?: number
+          purpose?: string
+          reason?: string | null
+          retired_at?: string | null
+          role?: string
+          runs_on?: string
+          slug?: string
+          state?: string
+          tools?: string[]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agents_created_by_agent_id_fkey"
+            columns: ["created_by_agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agents_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "agent_departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agents_heads_department_id_fkey"
+            columns: ["heads_department_id"]
+            isOneToOne: false
+            referencedRelation: "agent_departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agents_home_department_id_fkey"
+            columns: ["home_department_id"]
+            isOneToOne: false
+            referencedRelation: "agent_departments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       attention_dismissals: {
         Row: {
           created_at: string
@@ -1186,9 +1685,272 @@ export type Database = {
         Args: { p_attendees?: Json; p_owner: string }
         Returns: string
       }
+      bot_authenticate: { Args: { p_key_hash: string }; Returns: Json }
+      bot_check_in: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_key_agent?: string
+          p_owner: string
+        }
+        Returns: Json
+      }
+      bot_connect: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_department?: string
+          p_jobs?: string[]
+          p_key_agent?: string
+          p_name: string
+          p_owner: string
+          p_purpose?: string
+        }
+        Returns: Json
+      }
+      bot_create_agent: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_jobs: string[]
+          p_key_agent?: string
+          p_name: string
+          p_owner: string
+          p_purpose: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      bot_create_department: {
+        Args: {
+          p_about: string
+          p_agent: string
+          p_chat?: string
+          p_key_agent?: string
+          p_name: string
+          p_owner: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      bot_decisions: { Args: { p_agent: string }; Returns: Json }
+      bot_finish_run: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_key_agent?: string
+          p_owner: string
+          p_run: string
+          p_status: string
+          p_summary?: string
+        }
+        Returns: Json
+      }
+      bot_get_client: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_client: string
+          p_key_agent?: string
+          p_owner: string
+        }
+        Returns: Json
+      }
+      bot_get_decisions: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_key_agent?: string
+          p_owner: string
+        }
+        Returns: Json
+      }
+      bot_get_note: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_from?: number
+          p_key_agent?: string
+          p_note: string
+          p_owner: string
+        }
+        Returns: Json
+      }
+      bot_get_reviews: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_key_agent?: string
+          p_owner: string
+        }
+        Returns: Json
+      }
+      bot_list_team: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_key_agent?: string
+          p_owner: string
+        }
+        Returns: Json
+      }
+      bot_log_action: {
+        Args: {
+          p_agent: string
+          p_body?: string
+          p_chat?: string
+          p_external_id: string
+          p_key_agent?: string
+          p_kind: string
+          p_links?: Json
+          p_owner: string
+          p_permission?: string
+          p_run: string
+          p_title: string
+          p_url?: string
+        }
+        Returns: Json
+      }
+      bot_mark_picked_up: {
+        Args: {
+          p_action: string
+          p_agent: string
+          p_chat?: string
+          p_key_agent?: string
+          p_owner: string
+        }
+        Returns: Json
+      }
+      bot_note_begin: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_client?: string
+          p_content: string
+          p_hash: string
+          p_key_agent?: string
+          p_owner: string
+          p_title: string
+        }
+        Returns: Json
+      }
+      bot_note_saved: {
+        Args: { p_action: string; p_note: string; p_owner: string }
+        Returns: undefined
+      }
+      bot_open: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_key_agent?: string
+          p_owner: string
+        }
+        Returns: {
+          cadence: string
+          created_at: string
+          created_by_agent_id: string | null
+          department_id: string | null
+          first_connected_at: string | null
+          grok_conversation_id: string | null
+          heads_department_id: string | null
+          home_department_id: string | null
+          id: string
+          is_new: boolean
+          jobs: string[]
+          last_run_at: string | null
+          last_seen_at: string | null
+          name: string
+          origin: string
+          other_chat_at: string | null
+          owner_id: string
+          position: number
+          purpose: string
+          reason: string | null
+          retired_at: string | null
+          role: string
+          runs_on: string
+          slug: string
+          state: string
+          tools: string[]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "agents"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      bot_profile: { Args: { p_agent: string }; Returns: Json }
+      bot_readable_notes: {
+        Args: { p_agent: string; p_notes: string[] }
+        Returns: string[]
+      }
+      bot_review_action: {
+        Args: {
+          p_action: string
+          p_agent: string
+          p_chat?: string
+          p_key_agent?: string
+          p_note?: string
+          p_owner: string
+          p_verdict: string
+        }
+        Returns: Json
+      }
+      bot_scope: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_client?: string
+          p_key_agent?: string
+          p_owner: string
+        }
+        Returns: Json
+      }
+      bot_start_run: {
+        Args: {
+          p_agent: string
+          p_chat?: string
+          p_external_id: string
+          p_key_agent?: string
+          p_owner: string
+          p_trigger?: string
+        }
+        Returns: Json
+      }
       client_brief_data: {
         Args: { p_calls?: number; p_client_id: string }
         Returns: Json
+      }
+      create_agent: {
+        Args: {
+          p_by?: string
+          p_cadence?: string
+          p_department?: string
+          p_jobs?: string[]
+          p_name: string
+          p_purpose: string
+          p_reason?: string
+          p_tools?: string[]
+        }
+        Returns: string
+      }
+      create_department: {
+        Args: {
+          p_about?: string
+          p_by?: string
+          p_color?: string
+          p_move?: string[]
+          p_name: string
+          p_reason?: string
+          p_short_name?: string
+        }
+        Returns: string
+      }
+      decide_agent_action: {
+        Args: { p_action_id: string; p_decision: string; p_note?: string }
+        Returns: boolean
       }
       dismiss_attention: {
         Args: { p_note_id: string; p_reason?: string }
@@ -1224,6 +1986,10 @@ export type Database = {
           source_type: string
           source_url: string
         }[]
+      }
+      install_starter_team: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       internal_secret_digest: {
         Args: Record<PropertyKey, never>
@@ -1278,6 +2044,20 @@ export type Database = {
       upsert_daily_digest: {
         Args: { p_day: string; p_run?: Json }
         Returns: string
+      }
+      wake_hook_read: {
+        Args: { p_agent: string; p_owner: string }
+        Returns: Json
+      }
+      wake_hook_save: {
+        Args: {
+          p_agent: string
+          p_host: string
+          p_key: string
+          p_owner: string
+          p_url: string
+        }
+        Returns: undefined
       }
       weekly_review_data: {
         Args: { p_end: string; p_start: string }
