@@ -167,6 +167,7 @@ export function startAgentScene(canvas: HTMLCanvasElement, calm: () => boolean):
     }
   }
   const pick = () => {
+    kept = false; // another agent of the same department: same brightness, other lines
     for (const s of secs) {
       const mine = view.sel ? [...s.toJob, ...s.toTool].filter(([a]) => a === view.sel).map(([, l]) => l) : [];
       if (mine.length) s.hot = mine; // kept while it fades out
