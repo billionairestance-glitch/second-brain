@@ -2,21 +2,21 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { useBrainGraph, type GNode } from "@/lib/brain/graph";
+import type { BrainGraph, GNode } from "@/lib/brain/graph";
 import { detailNote, fmtTime } from "@/lib/brain/hooks";
 import { plain } from "@/lib/app/fmt";
 import { useAttentionCount, useSystemStatus } from "../hud/Header";
 import { useServerMeters, useTabMeters } from "./useMeters";
 
-const KIND: Record<GNode["kind"], string> = { call: "Call", person: "Person", client: "Client", offer: "Offer", framework: "Framework", task: "Task", action: "Action item" };
+const KIND: Record<GNode["kind"], string> = { call: "Call", person: "Person", client: "Client", offer: "Offer", framework: "Framework", task: "Task", action: "Action item", department: "Department" };
 const WHY: Record<string, string> = { "note-client": "client", "call-person": "on the call", "offer-framework": "offer", "framework-client": "used with", "action-call": "came from", "shared-topic": "shared words" };
 const star = (n: GNode) => (n.kind === "framework" ? "offer" : n.kind === "task" || n.kind === "action" ? (n.overdue ? "late" : "task") : n.kind);
 
 /** Top right of the Deck: live system health, or the note selected on the map with its links. */
-export function SystemPanel({ sel, onSel }: { sel: string | null; onSel: (id: string | null) => void }) {
+export function SystemPanel({ graph, sel, onSel }: { graph: BrainGraph | null; sel: string | null; onSel: (id: string | null) => void }) {
   return (
     <aside className="map-p" aria-label={sel ? "Selected note" : "System health"}>
-      <Selected sel={sel} onSel={onSel} />
+      <Selected g={graph} sel={sel} onSel={onSel} />
       {!sel && <Health />}
       <div className="legend2"><span><i className="lg" />Direct link</span><span><i className="lg o" />Offer link</span><span><i className="lg w" />Shared words</span></div>
       <div className="legend2"><span><i className="k-call" />Call</span><span><i className="k-person" />Person</span><span><i className="k-offer" />Offer</span><span><i className="k-task" />Task</span><span><i className="k-late" />Overdue</span></div>
@@ -24,8 +24,7 @@ export function SystemPanel({ sel, onSel }: { sel: string | null; onSel: (id: st
   );
 }
 
-function Selected({ sel, onSel }: { sel: string | null; onSel: (id: string | null) => void }) {
-  const g = useBrainGraph();
+function Selected({ g, sel, onSel }: { g: BrainGraph | null; sel: string | null; onSel: (id: string | null) => void }) {
   const { openNote } = useBrain();
   const hit = useMemo(() => {
     if (!g || !sel) return null;
@@ -42,10 +41,10 @@ function Selected({ sel, onSel }: { sel: string | null; onSel: (id: string | nul
   }, [g, sel]);
   if (!hit) return null;
   const { n, links } = hit;
-  const href = n.kind === "client" ? `/clients/?id=${n.clientId}` : n.kind === "offer" || n.kind === "framework" ? "/library/" : "/tasks/";
+  const href = n.kind === "client" ? `/clients/?id=${n.clientId}` : n.kind === "offer" || n.kind === "framework" ? "/library/" : n.kind === "department" ? `/agents/?dept=${n.id.slice(11)}` : "/tasks/";
   return (
     <div aria-live="polite">
-      <span className="mp-k">{n.overdue ? "Overdue " : ""}{n.overdue ? KIND[n.kind].toLowerCase() : KIND[n.kind]} · {links.length} connection{links.length === 1 ? "" : "s"}</span>
+      <span className="mp-k">{n.overdue ? "Overdue " : ""}{n.overdue ? KIND[n.kind].toLowerCase() : KIND[n.kind]} · {n.kind === "department" ? n.fact : `${links.length} connection${links.length === 1 ? "" : "s"}`}</span>
       <h3 className="mp-t">{n.label}</h3>
       <p className="mp-s">{plain(n.summary)}</p>
       {links.length > 0 && (

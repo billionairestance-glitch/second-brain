@@ -4,20 +4,21 @@ import { useBrain } from "./BrainProvider";
 import { countsOf, densityOf, fmtDay, peopleOf, queueOf } from "./hooks";
 import type { Snapshot } from "./snapshot";
 
-export type SectorKey = "calls" | "people" | "clients" | "offers" | "actions";
+export type SectorKey = "calls" | "people" | "clients" | "offers" | "actions" | "agents";
 export const SECTORS: { key: SectorKey; label: string; color: string }[] = [
   { key: "calls", label: "Calls", color: "#c9c2ff" },
   { key: "people", label: "People", color: "#5fd3ff" },
   { key: "clients", label: "Clients", color: "#a493ff" },
   { key: "offers", label: "Library", color: "#ffb86b" },
   { key: "actions", label: "Projects", color: "#5fd39a" },
+  { key: "agents", label: "Agents", color: "#ff8fcf" },
 ];
 export const LINKED_COLOR = "#FF5D6C";
 
 export type GNode = {
   id: string;
   sector: SectorKey;
-  kind: "call" | "person" | "client" | "offer" | "framework" | "action" | "task";
+  kind: "call" | "person" | "client" | "offer" | "framework" | "action" | "task" | "department";
   label: string;
   kicker: string;
   summary: string;
@@ -29,6 +30,8 @@ export type GNode = {
   /** past its due date (tasks and action items) */
   overdue?: boolean;
 };
+/** A department of the AI team with how many agents it has. */
+export type TeamDepartment = { id: string; name: string; about: string | null; agents: number; connected: number };
 export type GEdge = { a: string; b: string; kind: string };
 export type Linked = { id: string; label: string; kind: "origin" | "person" | "client"; feeds: string[] };
 export type Sector = { key: SectorKey; label: string; color: string; items: GNode[]; linked: Linked[] };
@@ -37,7 +40,7 @@ export type BrainGraph = { sectors: Sector[]; edges: GEdge[]; keywords: { words:
 const STOP = new Set("a an and the of for to in on with at by from x vs call calls note notes meeting offer framework hours office prep our my your is are be it this that new".split(" "));
 const clip = (s: string | null | undefined, n = 90) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n) + ((s ?? "").length > n ? "…" : "");
 
-export function buildGraph(s: Snapshot): BrainGraph {
+export function buildGraph(s: Snapshot, departments: TeamDepartment[] = []): BrainGraph {
   const counts = countsOf(s);
   const chunkBy = Object.fromEntries(densityOf(s).map((d) => [d.noteId, d.count]));
   const clientName = (id: string | null | undefined) => s.clients.find((c) => c.id === id)?.name ?? null;
@@ -105,6 +108,15 @@ export function buildGraph(s: Snapshot): BrainGraph {
     weight: q.overdue ? 2 : 1, noteId: q.noteId, overdue: q.overdue,
   }));
 
+  // AGENTS = the departments of the AI team; the agents themselves stay on the Agents page
+  const teamNodes: GNode[] = departments.map((d) => {
+    const size = `${d.agents} agent${d.agents === 1 ? "" : "s"}`;
+    return {
+      id: `department:${d.id}`, sector: "agents", kind: "department", label: d.name, kicker: "DEPARTMENT",
+      summary: `${d.about ? d.about.replace(/\.$/, "") + ". " : ""}${size}, ${d.connected || "none"} connected.`, fact: size, weight: d.agents,
+    };
+  });
+
   // ---- edges ----
   const noteNodeId = (noteId: string | null | undefined) => (noteId && calls.some((c) => c.noteId === noteId) ? `note:${noteId}` : null);
   for (const n of calls) if (n.clientId && clientName(n.clientId)) edges.push({ a: n.id, b: `client:${n.clientId}`, kind: "note-client" });
@@ -151,8 +163,8 @@ export function buildGraph(s: Snapshot): BrainGraph {
     return Object.values(linkRefs).sort((a, b) => b.feeds.length - a.feeds.length).slice(0, 6);
   };
 
-  const byKey: Record<SectorKey, GNode[]> = { calls, people: peopleNodes, clients: clientNodes, offers: offerNodes, actions: actionNodes };
-  const sectors: Sector[] = SECTORS.map((x) => ({ ...x, items: byKey[x.key], linked: sectorLinked(byKey[x.key], x.key) }));
+  const byKey: Record<SectorKey, GNode[]> = { calls, people: peopleNodes, clients: clientNodes, offers: offerNodes, actions: actionNodes, agents: teamNodes };
+  const sectors: Sector[] = SECTORS.filter((x) => x.key !== "agents" || teamNodes.length).map((x) => ({ ...x, items: byKey[x.key], linked: sectorLinked(byKey[x.key], x.key) }));
 
   // ---- keywords: topic tags by frequency, else client names + frequent title words ----
   let keywords: { words: string[]; auto: boolean };

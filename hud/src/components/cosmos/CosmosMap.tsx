@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type SyntheticEvent } from "react";
 import { useBrain } from "@/lib/brain/BrainProvider";
-import { useBrainGraph, type SectorKey } from "@/lib/brain/graph";
+import type { BrainGraph, SectorKey } from "@/lib/brain/graph";
 import { buildLayout, mapInput, type MapInput, type MapView } from "./layout";
 import type { Area, Box } from "./fit";
 import { MapPoints } from "./MapPoints";
@@ -26,8 +26,7 @@ function freeArea(map: HTMLElement): Area | null {
 }
 
 /** The knowledge map (Galaxy / Planetary), full size behind the Deck. The selected note is owned by the page. */
-export function CosmosMap({ view, onView, sel, onSel }: { view: MapView; onView: (v: MapView) => void; sel: string | null; onSel: (id: string | null) => void }) {
-  const graph = useBrainGraph();
+export function CosmosMap({ graph, view, onView, sel, onSel }: { graph: BrainGraph | null; view: MapView; onView: (v: MapView) => void; sel: string | null; onSel: (id: string | null) => void }) {
   const { cited } = useBrain();
   const input = useMemo(() => (graph ? JSON.stringify(mapInput(graph)) : ""), [graph]);
   // same notes and links → same layout object, so a data refresh doesn't rebuild the scene
@@ -149,7 +148,7 @@ export function CosmosMap({ view, onView, sel, onSel }: { view: MapView; onView:
       {focused && (
         <div className="o-hud fb hud-f">
           <button type="button" className="btn-s" onClick={overview}>Back to map</button>
-          <span><b>{focused.label}</b><small>{focused.count} star{focused.count === 1 ? "" : "s"} · {focused.links} connection{focused.links === 1 ? "" : "s"} · drag to turn around it</small></span>
+          <span><b>{focused.label}</b><small>{focused.key === "agents" ? `${focused.count} department${focused.count === 1 ? "" : "s"}` : `${focused.count} star${focused.count === 1 ? "" : "s"} · ${focused.links} connection${focused.links === 1 ? "" : "s"}`} · drag to turn around it</small></span>
         </div>
       )}
       {m && (

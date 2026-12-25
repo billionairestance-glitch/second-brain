@@ -34,7 +34,7 @@
 .nd .star em small { margin-left: 6px; font-family: var(--f-mono); font-size: 10px; color: rgba(255, 255, 255, .5); }
 .nd .star:is(:hover, :focus-visible) em { opacity: 1; }
 .nd .star:focus-visible, .gstar:focus-visible { outline: 1px solid var(--focus); outline-offset: -8px; border-radius: 14px; }
-.k-call { --sc: #ece9ff; } .k-person { --sc: #a493ff; } .k-client { --sc: #a493ff; } .k-offer { --sc: #ffb86b; } .k-task { --sc: #5fd39a; } .k-late { --sc: #ff5f82; }
+.k-call { --sc: #ece9ff; } .k-person { --sc: #a493ff; } .k-client { --sc: #a493ff; } .k-offer { --sc: #ffb86b; } .k-task { --sc: #5fd39a; } .k-late { --sc: #ff5f82; } .k-department { --sc: #ff8fcf; }
 .k-person.hub { --sc: #5fd3ff; }
 .star.flash i { animation: star-flash .7s ease-in-out 4; }
 @keyframes star-flash { 50% { transform: scale(2.2); box-shadow: 0 0 26px 10px #fff; } }
@@ -59,6 +59,8 @@
 /* ---------- planetary ---------- */
 .gx.v-planetary .gstar { padding: 10px 14px; }
 .gx.v-planetary .gstar i { display: none; }
+/* Agents keeps its star here too: its departments hang on it */
+.gx.v-planetary .gp-agents .gstar i { display: block; } .gx.v-planetary .gp-agents .gstar { --gc: #cfc4ff; transform: translate(-50%, -21px); }
 .gx.v-planetary .gstar em { font-family: inherit; font-size: 14px; font-weight: 500; color: #f1f0fb; text-align: center; text-shadow: 0 0 8px #05050c, 0 0 10px #05050c; }
 .gx.v-planetary .gstar em small { display: block; margin: 2px 0 0; font: 400 11px/1.3 var(--f-ui); color: rgba(185, 185, 210, .8); }
 .gx.v-planetary .nd .star i { background: #c4baff; box-shadow: 0 0 8px 2px rgba(170, 155, 255, .6); }
