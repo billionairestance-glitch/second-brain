@@ -6,6 +6,7 @@ import { sb } from "@/lib/supabase";
 import { useBrain } from "@/lib/brain/BrainProvider";
 import { OWNER_NAME, queueOf, TZ, useSubsystems } from "@/lib/brain/hooks";
 import { useLoad } from "@/lib/app/useLoad";
+import { usePendingApprovals } from "@/lib/agents/team";
 import { CoreOrb } from "../cosmos/CoreOrb";
 import { Bell } from "./Bell";
 import { GlobalSearch } from "./GlobalSearch";
@@ -41,6 +42,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
   const path = usePathname() ?? "/";
   const { snap, setCaptureOpen } = useBrain();
   const attention = useAttentionCount();
+  const approvals = usePendingApprovals();
   const status = useSystemStatus();
   const openItems = useMemo(() => (snap ? queueOf(snap).items.length : null), [snap]);
   const owner = useOwner();
@@ -53,6 +55,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
     { label: "Calls", href: "/calls/", icon: ICON.calls, badge: attention, warn: true, badgeLabel: "notes need attention" },
     { label: "Clients", href: "/clients/", icon: ICON.clients, badge: snap?.clients.length, badgeLabel: "clients" },
     { label: "Library", href: "/library/", icon: ICON.library, badge: snap ? snap.offers.length + snap.frameworks.length : null, badgeLabel: "frameworks and offers" },
+    { label: "Agents", href: "/agents/", icon: ICON.agents, badge: approvals, warn: true, badgeLabel: "approvals waiting for you" },
   ];
   const item = (n: NavItem) => {
     const active = n.href === "/" ? path === "/" : path.startsWith(n.href.replace(/\/$/, ""));

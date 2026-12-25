@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { useNotices, type Notice, type NoticeKind } from "@/lib/app/notifications";
+import { sb } from "@/lib/supabase";
+import { useBrain } from "@/lib/brain/BrainProvider";
 import { Icon, ICON } from "./icons";
 
 const LOOK: Record<NoticeKind, [string, string]> = {
@@ -13,6 +15,8 @@ const LOOK: Record<NoticeKind, [string, string]> = {
   task: [ICON.tasks, "#ff7a92"],
   project: ["M3 7h7l2 2h9v10H3z", "#8b7cff"],
   idea: ["M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z", "#5fd39a"],
+  approval: ["M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4", "#ffb35c"],
+  agent: [ICON.agents, "#8b7cff"],
   system: ["M12 4 2.5 20h19zM12 10v4M12 17v.01", "#ffb35c"],
 };
 
@@ -30,7 +34,7 @@ const anew = (href: string) => (href.includes("?") ? `${href}&n=${Date.now().toS
 
 /** The bell: everything that needs the owner. Closing the list (or following an item) marks it all as read, and what is read is not shown again. */
 export function Bell() {
-  const { list, unread, markRead, error } = useNotices();
+  const { list, unread, markRead, error, reload } = useNotices(), { pushToast } = useBrain();
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -43,6 +47,12 @@ export function Bell() {
     close(false);
     router.push(anew(href));
   };
+  async function remove({ table, id, ask }: NonNullable<Notice["remove"]>) {
+    if (!window.confirm(ask)) return;
+    const r = table === "agents" ? await sb().from("agents").update({ retired_at: new Date().toISOString() }).eq("id", id) : await sb().from("agent_departments").delete().eq("id", id);
+    if (r.error) pushToast({ level: "error", title: "Not removed", body: r.error.message });
+    reload();
+  }
   const latest = useRef(close);
   useEffect(() => { latest.current = close; });
   useEffect(() => {
@@ -65,6 +75,7 @@ export function Bell() {
           <span className="nt-m"><b>{x.title}</b><span>{x.body}</span></span>
           <time dateTime={x.at}>{ago(x.at)}</time>
         </Link>
+        {x.remove && <button type="button" className="hud-btn ghost sm nt-rm" onClick={() => void remove(x.remove!)} aria-label={`Remove: ${x.title}`}>Remove</button>}
       </li>
     );
   };

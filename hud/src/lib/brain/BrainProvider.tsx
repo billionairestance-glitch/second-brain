@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { sb } from "../supabase";
 import { loadSnapshot, type LogRow, type Snapshot } from "./snapshot";
 
-export type Toast = { id: string; level: string; title: string; body?: string };
+export type Toast = { id: string; level: string; title: string; body?: string; /** a button on the toast */ action?: { label: string; run: () => void } };
 
 type Ctx = {
   snap: Snapshot | null;

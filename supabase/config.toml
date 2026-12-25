@@ -28,6 +28,7 @@ verify_jwt = true
 #   auto-tag        x-ingest-secret or x-internal-secret
 #   embed-worker    x-internal-secret (pg_cron, self-chaining) or x-ingest-secret
 #   nightly-update  x-internal-secret (pg_cron, incl. the Monday weekly review) or x-ingest-secret
+#   agents-mcp      Authorization: Bearer <BrainOS key> or x-brainos-key (Grok Bots; keys are made on the Agents page, only hashes are stored)
 [functions.ingest]
 verify_jwt = false
 
@@ -38,4 +39,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.nightly-update]
+verify_jwt = false
+
+[functions.agents-mcp]
 verify_jwt = false

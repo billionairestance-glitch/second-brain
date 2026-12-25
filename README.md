@@ -54,6 +54,7 @@ forwarded by a static redirect page (`hud/public/classic/index.html`).
 | `/tasks/` | Tasks & projects: Board and List, project filter, show done, new task / project, action items owned by others |
 | `/clients/` | Client list; `/clients/?id=…` detail with projects, timeline and pre-call brief |
 | `/library/` | Frameworks and offers, add / edit (saved through `ingest`) |
+| `/agents/` | Live map of the AI team by department, New arrivals, records with permissions, approvals, and the 4-step "Connect Grok bots" guide. `?id=<agent>` opens a record, `?approvals=1` the waiting list. Phones get a list |
 | `/ask/` | Cited answers via `ask`; without credits shows sources and "Search instead" |
 | Header | Global search (meaning + keywords via `search`) on every page |
 
@@ -85,6 +86,9 @@ sign-ups should stay disabled (Dashboard → Authentication → Sign In / Provid
 | `projects` | per-client projects (active/paused/done, dates); tasks can belong to one |
 | `scheduled_calls` | upcoming calls you enter; auto-marked done + linked when a recording for the same client arrives within ±3 h |
 | `attention_dismissals` | "Needs attention → ✓ Done": hides a reason until the note's content changes |
+| `agent_departments`, `agents`, `agent_permissions` | the AI team: at most 8 departments, each with one head in Leadership; a removed agent keeps its log (`retired_at`) |
+| `agent_keys` | connector keys: only the SHA-256 and the last 4 characters. Limits and usage are in `private.agent_key_usage` (locked, no policies on purpose) |
+| `agent_runs`, `agent_actions` | what bots logged. Only the owner can set `approval` (`decide_agent_action`) |
 | `owner_aliases` | names that mean "me" as an action-item owner (`me`, `Billionaire Stance`, `Consultant (me)`); add rows for other spellings |
 
 **Views** (security invoker): `v_recent_notes`, `v_client_timeline`, `v_open_action_items` (with
@@ -117,6 +121,7 @@ Auth is set per function in `supabase/config.toml`:
 | `search` | JWT + owner | Meaning + keyword search (gte-small + `hybrid_search`), grouped by note with excerpts; no LLM needed |
 | `ask` | JWT + owner | Hybrid search → Gemini → `{answer, found, citations[]}`; no valid citation ⇒ "Not found in the Second Brain."; AI unavailable ⇒ `503` + matching `sources` |
 | `pre-call-brief` | JWT + owner | Client calls, open items, decisions, linked + semantically matched frameworks/offers, optional cited brief |
+| `agents-mcp` | agent key (`Authorization: Bearer`) | Remote MCP server for Grok Bots: 16 tools, 120 requests a minute per key. No tool deletes, publishes, runs SQL, changes permissions or approves. All bots on one key are told apart only by the name they give, so permissions are a guide for honest bots and the limits above are the real protection |
 | `weekly-review` | JWT + owner | 7-day review → `digests` (weekly), with AI summary + priorities (the web app's button) |
 
 ### Example requests (placeholders only)
@@ -203,15 +208,26 @@ Expected: 4,800 EUR/month starting 11 January 2027, citing **only** "Northwind A
 Decided, not doing: Auth *leaked password protection* stays off (the advisor warning is accepted), and
 the fake Northwind seed data stays in place.
 
+## Running your own copy
+
+1. Create a Supabase project, apply `supabase/migrations/` in order and create your user under Authentication.
+2. Put your user id in `private.app_settings.owner_user_id`, and the secrets from the table above in Edge Functions → Secrets.
+3. In `hud/src/lib/supabase.ts` set your project URL and publishable key. `/agents/` takes its server address from there.
+4. Deploy the functions with your own `--project-ref`, then publish `hud/` (see "Deploying changes").
+5. Open Agents, press **Use the starter team**, then **Connect Grok bots**. The team is not in any migration.
+
+Still written for the first owner: the owner name and Europe/Belgrade times in the app and the cron guards.
+
 ## Repo layout
 
 ```
 SOP.md                       how to use it day to day
 supabase/migrations/         migrations, applied in order (also applied live via MCP)
-supabase/functions/          ingest, auto-tag, nightly-update, embed-worker, search, ask, pre-call-brief, weekly-review, system-metrics
+supabase/functions/          ingest, auto-tag, nightly-update, embed-worker, search, ask, pre-call-brief, weekly-review, system-metrics, agents-mcp
 supabase/functions/_shared/  scanner, chunker, embeddings, tags, auto-tag, Gemini client (ai.ts), search, adapters,
                              fallback summary, weekly review
-supabase/functions/_tests/   local unit tests (node <file>): scanner_chunker, fathom, summary
+supabase/functions/_tests/   local unit tests (node <file>): scanner_chunker, fathom, summary, mcp
+supabase/tests/              database rules and the bot tools against an in-memory Postgres (npm ci && npm test)
 supabase/types/              generated TypeScript types
 hud/                         HUD front end (Next.js static export): src/app pages, src/components/{hud,deck,cosmos}, src/lib/brain
 ```

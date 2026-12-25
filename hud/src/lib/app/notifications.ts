@@ -7,10 +7,11 @@ import type { Snapshot } from "../brain/snapshot";
 import { INDEX_REASONS, REASON_LABEL, type AttentionRow } from "@/components/calls/Attention";
 import { fmtDate, friendly } from "./fmt";
 import { must, useLoad } from "./useLoad";
+import { useAgentTick } from "../agents/live";
 
-export type NoticeKind = "call" | "digest" | "note" | "task" | "project" | "idea" | "system";
+export type NoticeKind = "call" | "digest" | "note" | "task" | "project" | "idea" | "system" | "approval" | "agent";
 /** `id` changes when there is something new to say about the same thing (new due date, digest rewritten), which makes it unread again. */
-export type Notice = { id: string; kind: NoticeKind; title: string; body: string; at: string; href: string };
+export type Notice = { id: string; kind: NoticeKind; title: string; body: string; at: string; href: string; /** something a bot created, which the owner can take back from the list */ remove?: { table: "agents" | "agent_departments"; id: string; ask: string } };
 
 const DAY = 86400e3;
 const JOB: Record<string, string> = { ingest: "Adding notes", autotag: "Auto-tagging", embed: "Indexing", ask: "Ask", nightly: "The nightly update", weekly: "The weekly review" };
@@ -131,6 +132,38 @@ async function collect(s: Snapshot): Promise<Notice[]> {
   return out;
 }
 
+/** What the AI team needs the owner for. Everyone still waiting for a decision is one notice, and so is a crowd of bots connecting. */
+async function teamNotices(): Promise<Notice[]> {
+  const db = sb(), since = new Date(Date.now() - 14 * DAY).toISOString();
+  const [agents, departments, pending] = await Promise.all([
+    db.from("agents").select("id, name, department_id, heads_department_id, created_by_agent_id, reason, origin, first_connected_at, created_at").is("retired_at", null).then(must),
+    db.from("agent_departments").select("id, name, created_by_agent_id, reason, created_at").then(must),
+    db.from("agent_actions").select("id, title, agent_id, created_at", { count: "exact" }).eq("approval", "pending").order("created_at", { ascending: false }).limit(1),
+  ]);
+  const latest = must(pending)[0], n = pending.count ?? 0, out: Notice[] = [];
+  const named = (id: string | null) => agents.find((a) => a.id === id)?.name ?? "A bot";
+  if (latest) out.push({ id: `approval:${latest.id}`, kind: "approval", title: n > 1 ? `${n} things are waiting for your OK` : "Waiting for your OK", body: `${latest.title} · ${named(latest.agent_id)}`, at: latest.created_at, href: "/agents/?approvals=1" });
+
+  for (const d of departments) {
+    if (!d.created_by_agent_id || d.created_at < since) continue;
+    const head = agents.find((a) => a.heads_department_id === d.id);
+    out.push({ id: `dept:${d.id}`, kind: "agent", title: `New department: ${d.name}`, body: `${named(d.created_by_agent_id)}: ${d.reason ?? "no reason given"}`, at: d.created_at, href: head ? `/agents/?id=${head.id}` : "/agents/",
+      remove: { table: "agent_departments", id: d.id, ask: `Remove ${d.name}? Its head goes too, and agents moved there go back to where they were.` } });
+  }
+  const joined: typeof agents = [];
+  for (const a of agents) {
+    const href = `/agents/?id=${a.id}`;
+    if (a.created_by_agent_id && a.created_at >= since && !departments.some((d) => d.id === a.heads_department_id && d.created_by_agent_id))
+      out.push({ id: `agent:${a.id}`, kind: "agent", title: `New agent: ${a.name}`, body: `${named(a.created_by_agent_id)}: ${a.reason ?? "no reason given"}`, at: a.created_at, href, remove: { table: "agents", id: a.id, ask: `Remove ${a.name}? It leaves the map and its bot is refused from now on. What it logged is kept.` } });
+    if (!a.department_id) out.push({ id: `arrival:${a.id}`, kind: "agent", title: `${a.name} needs a department`, body: "It connected by itself. Choose where it works.", at: a.first_connected_at ?? a.created_at, href });
+    else if (a.first_connected_at && a.first_connected_at >= since) joined.push(a);
+  }
+  joined.sort((a, b) => b.first_connected_at!.localeCompare(a.first_connected_at!));
+  if (joined.length > 3) out.push({ id: `joined:${joined[0].id}`, kind: "agent", title: `${joined.length} bots connected`, body: joined.map((a) => a.name).join(", "), at: joined[0].first_connected_at!, href: "/agents/" });
+  else for (const a of joined) out.push({ id: `joined:${a.id}`, kind: "agent", title: `${a.name} connected`, body: "Its bot has reached BrainOS for the first time.", at: a.first_connected_at!, href: `/agents/?id=${a.id}` });
+  return out;
+}
+
 // ---------- read state ----------
 /** Short stand-in for an id: the list of read notices travels with the sign-in token, so it has to stay small. */
 const short = (id: string) => { let h = 5381; for (let i = 0; i < id.length; i++) h = (Math.imul(h, 33) ^ id.charCodeAt(i)) >>> 0; return h.toString(36); };
@@ -154,7 +187,9 @@ export function useNotices() {
 
   // matching can take several seconds, so it joins the list when it is ready
   const fits = useLoad(async () => (snap ? ideas(snap) : []), [snap?.loadedAt]).data;
-  const list = useMemo(() => q.data && [...q.data, ...(fits ?? [])].sort((a, b) => b.at.localeCompare(a.at)), [q.data, fits]);
+  const tick = useAgentTick(["agents", "agent_departments", "agent_actions"], 800);
+  const team = useLoad(teamNotices, [tick]);
+  const list = useMemo(() => q.data && [...q.data, ...(fits ?? []), ...(team.data ?? [])].sort((a, b) => b.at.localeCompare(a.at)), [q.data, fits, team.data]);
   const unread = useMemo(() => new Set(list && read ? list.filter((n) => !read.includes(short(n.id))).map((n) => n.id) : []), [list, read]);
   const markRead = useCallback(() => {
     if (!list || !unread.size) return;
@@ -163,5 +198,5 @@ export function useNotices() {
     try { localStorage.setItem(KEY, next.join(".")); } catch { /* the account copy below still counts */ }
     void sb().auth.updateUser({ data: { notices_read: next.slice(0, KEEP).join(".") } }).catch(() => undefined);
   }, [list, read, unread]);
-  return { list, unread, markRead, error: q.error };
+  return { list, unread, markRead, error: q.error ?? team.error, reload: team.reload };
 }

@@ -4,6 +4,7 @@
 @import "../styles/cosmos.css";
 @import "../styles/deck.css";
 @import "../styles/pages.css";
+@import "../styles/agents.css";
 
 /* Tailwind theme = the design tokens (values live in styles/hud.css :root) */
 @theme inline {
