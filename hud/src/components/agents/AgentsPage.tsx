@@ -99,7 +99,7 @@ export function AgentsPage({ agent: asked, approvals }: { /** record to open, fr
   return (
     <main className="page pg ag-page">
       <div className="ag-dust" aria-hidden><i className="d1" /><i className="d2" /><i className="d3" /><i className="d4" /><i className="d5" /></div>
-      <PageHead title="Agents" sub={n ? `${count(n, "AI employee")} in ${count(team.departments.length, "department")}. ${on ? `${on} connected.` : "None connected yet."}` : "Your AI employees, live."}>
+      <PageHead title="Agents" sub={n ? `${count(n, "AI employee")} in ${count(team.departments.length, "department")}.${on ? ` ${on} connected.` : ""}` : "Your AI employees, live."}>
         {wait > 0 && <button type="button" className="hud-btn sm ag-wait" onClick={() => setOpen({ kind: "approvals" })}>{wait} waiting for you</button>}
         <button type="button" className="hud-btn sm" onClick={() => setOpen({ kind: "connect" })}>Connect Grok bots</button>
         <button type="button" className="hud-btn sm" onClick={() => setOpen({ kind: "dept", dept: null })}>Add a department</button>
